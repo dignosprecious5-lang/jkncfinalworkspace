@@ -104,6 +104,7 @@ class RecordFilingService
             $record = Record::query()->create([
                 'tenant_id' => $tenantId,
                 'company_id' => $companyId,
+                'client_id' => $this->resolveClientId($attributes['client_id'] ?? null, $tenantId),
                 'record_classification_id' => $classification->id,
                 'record_index_id' => $index->id,
                 'record_intake_item_id' => $locked->id,
@@ -385,6 +386,25 @@ class RecordFilingService
     /**
      * @param  array<string, mixed>  $attributes
      */
+    private function resolveClientId(mixed $clientId, string $tenantId): ?string
+    {
+        $id = trim((string) ($clientId ?? ''));
+
+        if ($id === '') {
+            return null;
+        }
+
+        $exists = Company::query()
+            ->whereKey($id)
+            ->where(function ($query) use ($tenantId): void {
+                $query->where('tenant_id', $tenantId)
+                    ->orWhereNull('tenant_id');
+            })
+            ->exists();
+
+        return $exists ? $id : null;
+    }
+
     private function guardAgainstSuppliedScope(array $attributes): void
     {
         foreach (['tenant_id', 'company_id'] as $key) {

@@ -59,6 +59,7 @@ class ClassifyController extends Controller
             'classifications' => $this->lookups->classifications(),
             'indexesByClassification' => $this->lookups->indexesByClassification(),
             'sources' => $this->lookups->documentSources(),
+            'clients' => $this->lookups->clients(),
             'drawerItems' => $this->drawerItems($context),
             'search' => $search,
             'type' => $type,
@@ -236,6 +237,7 @@ class ClassifyController extends Controller
     private function attributes(FileRecordRequest|BulkFileRecordsRequest $request): array
     {
         return [
+            'client_id' => $request->input('client_id'),
             'record_classification_id' => $request->input('record_classification_id'),
             'record_index_id' => $request->input('record_index_id'),
             'title' => $request->input('title'),

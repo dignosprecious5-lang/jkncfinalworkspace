@@ -12,6 +12,7 @@
      x-data="recordDrawer(@js($workspaceRecords ?? []), @js($pickerUrl ?? ''), @js($reReadUrl ?? ''), @js($fileStatusUrl ?? ''), @js($supportingFileUrl ?? ''), @js($newVersionUrl ?? ''))"
      x-show="open" x-cloak
      x-on:ordo:record-open.window="show($event.detail?.id)"
+     x-on:ordo:records-updated.window="syncRecords($event.detail?.records ?? [])"
      x-on:keydown.escape.window="if (showOcrSearch) { closeOcrSearch(); } else if (open) { close(); }"
      x-on:keydown.ctrl.s.window.prevent="if (open) { pane = 'ocr'; openOcrSearch(); }"
      x-on:keydown.ctrl.f.window.prevent="if (open) { pane = 'ocr'; openOcrSearch(); }"

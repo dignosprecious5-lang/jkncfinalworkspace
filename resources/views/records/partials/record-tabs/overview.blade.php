@@ -2,13 +2,13 @@
 <div x-show="activeTab === 'overview'" x-cloak>
     <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-ordo-line bg-[#fafbfc] px-3 py-2.5">
         <div class="min-w-0">
-            <div class="text-[10px] font-semibold text-[#4b5563]">Document Reference</div>
+            <div class="text-[10px] font-semibold text-[#4b5563]">Record ID</div>
             <div class="mt-0.5 text-[9px] leading-[1.45] text-[#98a2b3]">
-                Unique 5-character uppercase ORDO reference for this document.
+                Unique ORDO Record ID assigned from Record Numbering upon filing.
             </div>
         </div>
-        <span class="shrink-0 rounded-[7px] border border-ordo-blue-border bg-[#f4f7ff] px-2 py-[5px] font-mono text-[11px] font-bold tracking-[0.08em] text-[#315fce]"
-              x-text="current ? (current.documentReference ?? '—') : '—'"></span>
+        <span class="shrink-0 rounded-[7px] border border-ordo-blue-border bg-[#f4f7ff] px-2 py-[5px] font-mono text-[11px] font-bold tracking-[0.06em] text-[#315fce]"
+              x-text="current ? (current.recordNumber || current.documentReference || '—') : '—'"></span>
     </div>
 
     <div class="mb-4 grid grid-cols-3 gap-2 max-[1180px]:grid-cols-1">
@@ -40,11 +40,17 @@
     </div>
 
     <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
-        <x-ordo.field label="Record ID">
-            <input type="text" disabled x-bind:value="current ? current.id : ''" />
+        <x-ordo.field label="Client">
+            <input type="text" disabled x-bind:value="dash(current ? current.clientName : null)" />
         </x-ordo.field>
         <x-ordo.field label="Status">
             <input type="text" disabled x-bind:value="current ? current.statusLabel : ''" />
+        </x-ordo.field>
+        <x-ordo.field label="Classified By">
+            <input type="text" disabled x-bind:value="dash(current ? current.filedBy : null)" />
+        </x-ordo.field>
+        <x-ordo.field label="Classified At">
+            <input type="text" disabled x-bind:value="dash(current ? current.filedAt : null)" />
         </x-ordo.field>
         <x-ordo.field label="Document Title" full>
             <input type="text" disabled x-bind:value="current ? current.title : ''" />

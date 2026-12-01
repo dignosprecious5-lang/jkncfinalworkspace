@@ -69,7 +69,7 @@ class StoreIndexRequest extends FormRequest
      */
     public function parent(): ?RecordClassification
     {
-        $code = trim((string) $this->input('classification'));
+        $code = trim((string) ($this->input('classification') ?: $this->route('classification')));
 
         if ($code === '') {
             return null;

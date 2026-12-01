@@ -19,6 +19,7 @@ class BulkFileRecordsRequest extends FormRequest
         return [
             'items' => ['required', 'array', 'min:1', 'max:25'],
             'items.*' => ['required', 'string', 'max:26'],
+            'client_id' => ['nullable', 'string', 'max:36'],
             'record_classification_id' => ['required', 'string', 'max:26'],
             'record_index_id' => ['required', 'string', 'max:26'],
             'source' => ['nullable', 'string', 'max:255'],

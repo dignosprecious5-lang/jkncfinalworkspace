@@ -619,3 +619,67 @@ describe("every component binds the arguments it reads off `this`", () => {
         assert.deepEqual(offenders, [], `\n  ${offenders.join("\n  ")}\n`);
     });
 });
+
+
+describe("intakeDetails modal", () => {
+    test("opens the matching intake item and exposes its master file", () => {
+        const modal = components.intakeDetails([
+            {
+                id: "intake-1",
+                title: "BIR Certificate",
+                files: [
+                    { id: "f1", name: "bir.pdf", fileRole: "master", version: 1, sizeBytes: 2048 },
+                ],
+            },
+        ]);
+
+        assert.equal(modal.open, false);
+        modal.openFor("intake-1");
+
+        assert.equal(modal.open, true);
+        assert.equal(modal.current.title, "BIR Certificate");
+        assert.equal(modal.currentFile.name, "bir.pdf");
+        assert.equal(modal.humanSize(2048), "2.0 KB");
+
+        modal.close();
+        assert.equal(modal.open, false);
+        assert.equal(modal.current, null);
+    });
+});
+
+describe("classificationBrowser sub-classification formatting", () => {
+    test("auto-prefixes and zero-pads single-digit sub numbers", () => {
+        const browser = components.classificationBrowser([
+            { code: "1001", name: "Operations", text: "1001 operations" },
+        ]);
+
+        browser.open("index", "1001");
+        browser.newSubNumber = "2";
+        assert.equal(browser.formattedSubCode, "1001-02");
+
+        browser.newSubNumber = "03";
+        assert.equal(browser.formattedSubCode, "1001-03");
+
+        browser.newSubNumber = "27";
+        assert.equal(browser.formattedSubCode, "1001-27");
+
+        browser.newSubNumber = "1001-4";
+        assert.equal(browser.formattedSubCode, "1001-04");
+    });
+});
+
+describe("recordRegisterFilter", () => {
+    test("builds query string and dynamic export url from active filters", () => {
+        const filter = components.recordRegisterFilter("/records", "/records/export", {
+            q: "BIR",
+            client: "42",
+            classification: "401",
+            index: "",
+            source: "",
+            date: "",
+        });
+
+        assert.equal(filter.queryString(), "q=BIR&client=42&classification=401");
+        assert.equal(filter.exportUrl(), "/records/export?q=BIR&client=42&classification=401");
+    });
+});

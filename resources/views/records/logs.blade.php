@@ -5,7 +5,7 @@
     it, because intake actions log against the intake item before a record exists.
 --}}
 <x-layouts.app title="Audit Log" active-nav="logs">
-    <div class="rounded-xl border border-ordo-line bg-ordo-panel shadow-ordo">
+    <div class="rounded-xl border border-ordo-line bg-ordo-panel shadow-ordo" x-data>
         <x-ordo.flash wrapper />
 
         <x-ordo.page-head title="Audit Log"

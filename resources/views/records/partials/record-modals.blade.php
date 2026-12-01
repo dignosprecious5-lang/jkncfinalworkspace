@@ -55,11 +55,17 @@
                     <section>
                         <h4 class="mb-2 border-b border-ordo-line pb-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-[#344054]">Basic Document Information</h4>
                         <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
-                            <x-ordo.field label="Document Ref.">
-                                <input type="text" disabled x-bind:value="current ? (current.documentReference ?? '—') : ''" />
+                            <x-ordo.field label="Record ID" full>
+                                <input type="text" disabled x-bind:value="current ? (current.recordNumber || current.documentReference || '—') : ''" />
                             </x-ordo.field>
-                            <x-ordo.field label="Record ID">
-                                <input type="text" disabled x-bind:value="current ? current.id : ''" />
+                            <x-ordo.field label="Client" full>
+                                <select name="client_id" x-model="form.client_id"
+                                        class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
+                                    <option value="">Select client (optional)</option>
+                                    @foreach ($clients ?? [] as $client)
+                                        <option value="{{ $client->id }}">{{ $client->name }}</option>
+                                    @endforeach
+                                </select>
                             </x-ordo.field>
                             <x-ordo.field label="Classification Code">
                                 <input type="text" disabled x-bind:value="current ? (current.classificationCode ?? '') : ''" />

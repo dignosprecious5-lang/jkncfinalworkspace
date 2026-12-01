@@ -17,6 +17,7 @@ class UpdateRecordRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'client_id' => ['nullable', 'string', 'max:36'],
             'title' => ['required', 'string', 'max:255'],
             'document_date' => ['nullable', 'date'],
             'source' => ['nullable', 'string', 'max:255'],

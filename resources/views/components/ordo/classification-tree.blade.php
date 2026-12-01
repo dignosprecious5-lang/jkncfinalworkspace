@@ -78,7 +78,7 @@
                      above — one scheme, one scale. --}}
             @forelse ($classification->indexes as $index)
                 <div class="grid grid-cols-[90px_1fr_120px_90px] md:grid-cols-[90px_1fr_100px_auto] items-center gap-2.5 border-b border-gray-100 px-3.5 py-2.5 pl-[38px] max-[640px]:grid-cols-1 max-[640px]:pl-3.5">
-                    <span class="text-[14px] font-semibold text-gray-800">{{ $index->code }}</span>
+                    <span class="font-mono text-[13px] font-semibold text-gray-800">{{ $index->code }}</span>
 
                     <div class="min-w-0">
                         <span class="text-[14px] font-semibold text-gray-800">{{ $index->name }}</span>

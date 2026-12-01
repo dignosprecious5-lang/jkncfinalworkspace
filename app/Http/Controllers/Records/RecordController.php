@@ -44,6 +44,8 @@ class RecordController extends Controller
         $filters = $this->filters($request);
 
         $records = $this->filtered($filters)->paginate(25)->withQueryString();
+        $clients = $this->lookups->clients();
+        $clientsById = $clients->keyBy(fn ($company): string => (string) $company->id);
 
         return view('records.index', [
             'title' => 'All Records',
@@ -53,8 +55,10 @@ class RecordController extends Controller
             'indexes' => $this->lookups->indexes(),
             'sources' => $this->lookups->sources(),
             'sourceOptions' => $this->lookups->documentSources(),
+            'clients' => $clients,
+            'clientsById' => $clientsById,
             'filters' => $filters,
-            'workspaceRecords' => $this->workspace($records->getCollection()),
+            'workspaceRecords' => $this->workspace($records->getCollection(), $clientsById),
             'pickerUrl' => route('records.links.picker', ['record' => '__record__']),
             'reReadUrl' => route('records.files.re-read', ['file' => '__file__']),
             'fileStatusUrl' => route('records.files.status', ['file' => '__file__']),
@@ -76,11 +80,16 @@ class RecordController extends Controller
      * @param  Collection<int, Record>  $records
      * @return array<int, array<string, mixed>>
      */
-    private function workspace(Collection $records): array
+    private function workspace(Collection $records, Collection $clientsById): array
     {
         return $records->map(fn (Record $record): array => [
             'id' => (string) $record->id,
+            'recordNumber' => $record->record_number ?: $record->document_reference,
             'documentReference' => $record->document_reference,
+            'clientId' => $record->client_id ? (string) $record->client_id : '',
+            'clientName' => $record->client_id
+                ? ($clientsById->get((string) $record->client_id)?->name)
+                : null,
             'title' => $record->title,
             'status' => $record->status->value,
             'statusLabel' => $record->status->label(),

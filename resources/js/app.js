@@ -1047,11 +1047,18 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
             parts.push(`${this.master.pageCount} page(s)`);
         }
 
-        if (this.current?.documentReference) {
-            parts.push(`DOC REF ${this.current.documentReference}`);
+        const recordIdLabel = this.current?.recordNumber || this.current?.documentReference;
+        if (recordIdLabel) {
+            parts.push(`RECORD ID ${recordIdLabel}`);
         }
 
         return parts.filter(Boolean).join(' • ');
+    },
+
+    syncRecords(nextRecords) {
+        const list = Array.isArray(nextRecords) ? nextRecords : [];
+        this.records = list;
+        Alpine.store('recordWorkspace', list);
     },
 
     /**
@@ -1313,14 +1320,19 @@ Alpine.data('uploadAsRecord', (action, classifications, indexesByClassification)
     },
 }));
 
-Alpine.data('recordModals', () => ({
+Alpine.data('recordModals', (sourceOptions = [], oldInput = {}, errors = {}) => ({
     mode: null,
     recordId: null,
     reason: '',
+    sourceOptions: sourceOptions ?? [],
+    oldInput: oldInput ?? {},
+    errors: errors ?? {},
     form: {
+        client_id: '',
         title: '',
         document_date: '',
         source: '',
+        source_other: '',
         external_reference_number: '',
         amount: '',
         currency: 'PHP',
@@ -1333,11 +1345,16 @@ Alpine.data('recordModals', () => ({
         financials: '',
     },
 
+    fieldError(field) {
+        const list = this.errors?.[field];
+        return Array.isArray(list) && list.length > 0 ? String(list[0]) : '';
+    },
+
     find(id) {
         return Alpine.store('recordWorkspace')?.find((record) => String(record.id) === String(id)) ?? null;
     },
 
-    openMetadata(id) {
+    openMetadata(id, fromOld = false) {
         const record = this.find(id);
 
         if (! record) {
@@ -1346,16 +1363,32 @@ Alpine.data('recordModals', () => ({
 
         this.recordId = record.id;
 
+        const knownSources = Array.isArray(this.sourceOptions) ? this.sourceOptions : [];
+        const rawSource = fromOld && this.oldInput?.source !== undefined
+            ? String(this.oldInput.source ?? '')
+            : String(record.source ?? '');
+        const isKnown = rawSource === '' || rawSource === 'Others' || knownSources.includes(rawSource);
+
         this.form = {
-            title: record.title ?? '',
-            document_date: record.documentDate ?? '',
-            source: record.source ?? '',
-            external_reference_number: record.externalReference ?? '',
-            amount: record.amount ?? '',
-            currency: record.currency ?? 'PHP',
-            notes: record.notes ?? '',
-            retention_period: record.retentionPeriod ?? '',
-            is_confidential: Boolean(record.isConfidential),
+            client_id: fromOld && this.oldInput?.client_id !== undefined
+                ? String(this.oldInput.client_id ?? '')
+                : String(record.clientId ?? ''),
+            title: fromOld && this.oldInput?.title !== undefined ? String(this.oldInput.title ?? '') : (record.title ?? ''),
+            document_date: fromOld && this.oldInput?.document_date !== undefined ? String(this.oldInput.document_date ?? '') : (record.documentDate ?? ''),
+            source: isKnown ? rawSource : 'Others',
+            source_other: fromOld && this.oldInput?.source_other !== undefined
+                ? String(this.oldInput.source_other ?? '')
+                : (isKnown ? '' : rawSource),
+            external_reference_number: fromOld && this.oldInput?.external_reference_number !== undefined
+                ? String(this.oldInput.external_reference_number ?? '')
+                : (record.externalReference ?? ''),
+            amount: fromOld && this.oldInput?.amount !== undefined ? String(this.oldInput.amount ?? '') : (record.amount ?? ''),
+            currency: fromOld && this.oldInput?.currency !== undefined ? String(this.oldInput.currency ?? 'PHP') : (record.currency ?? 'PHP'),
+            notes: fromOld && this.oldInput?.notes !== undefined ? String(this.oldInput.notes ?? '') : (record.notes ?? ''),
+            retention_period: fromOld && this.oldInput?.retention_period !== undefined ? String(this.oldInput.retention_period ?? '') : (record.retentionPeriod ?? ''),
+            is_confidential: fromOld && this.oldInput?.is_confidential !== undefined
+                ? Boolean(Number(this.oldInput.is_confidential))
+                : Boolean(record.isConfidential),
             identifiers: linesToText(record.identifiers),
             additional_dates: linesToText(record.additionalDates),
             signatories: linesToText(record.signatories),
@@ -1378,7 +1411,8 @@ Alpine.data('recordModals', () => ({
     },
 
     get archiveRef() {
-        return this.find(this.recordId)?.documentReference ?? '—';
+        const rec = this.find(this.recordId);
+        return rec?.recordNumber ?? rec?.documentReference ?? '—';
     },
 
     get archiveTitle() {
@@ -1441,6 +1475,150 @@ Alpine.data('auditDrawer', (entries) => ({
     close() {
         this.open = false;
         this.current = null;
+    },
+}));
+
+/**
+ * Unclassified intake item Details modal.
+ */
+Alpine.data('intakeDetails', (items) => ({
+    open: false,
+    current: null,
+    items: items ?? [],
+
+    get currentFile() {
+        return currentMaster(this.current?.files ?? []);
+    },
+
+    openFor(id) {
+        const item = this.items.find((entry) => String(entry.id) === String(id)) ?? null;
+
+        if (! item) {
+            return;
+        }
+
+        this.current = item;
+        this.open = true;
+    },
+
+    humanSize(bytes) {
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let value = bytes ?? 0;
+        let unit = 0;
+
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit += 1;
+        }
+
+        return `${unit ? value.toFixed(1) : value} ${units[unit]}`;
+    },
+
+    close() {
+        this.open = false;
+        this.current = null;
+    },
+}));
+
+/**
+ * Live auto-filtering toolbar for the All Records register.
+ */
+Alpine.data('recordRegisterFilter', (baseUrl, exportBaseUrl, initialFilters) => ({
+    baseUrl: baseUrl ?? '/records',
+    exportBaseUrl: exportBaseUrl ?? '/records/export',
+    initialFilters: initialFilters ?? {},
+    filters: {
+        q: initialFilters?.q ?? '',
+        client: initialFilters?.client ?? '',
+        classification: initialFilters?.classification ?? '',
+        index: initialFilters?.index ?? '',
+        source: initialFilters?.source ?? '',
+        date: initialFilters?.date ?? '',
+    },
+    loading: false,
+    requestSeq: 0,
+
+    queryString() {
+        const params = new URLSearchParams();
+        Object.entries(this.filters).forEach(([key, value]) => {
+            const trimmed = String(value ?? '').trim();
+            if (trimmed !== '') {
+                params.set(key, trimmed);
+            }
+        });
+        return params.toString();
+    },
+
+    exportUrl() {
+        const qs = this.queryString();
+        return qs ? `${this.exportBaseUrl}?${qs}` : this.exportBaseUrl;
+    },
+
+    async apply() {
+        const seq = ++this.requestSeq;
+        const qs = this.queryString();
+        const url = qs ? `${this.baseUrl}?${qs}` : this.baseUrl;
+
+        this.loading = true;
+
+        try {
+            const response = await fetch(url, {
+                headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            });
+
+            if (! response.ok || seq !== this.requestSeq) {
+                return;
+            }
+
+            const html = await response.text();
+            if (seq !== this.requestSeq) {
+                return;
+            }
+
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextResults = doc.querySelector('[data-records-results]');
+            const container = this.$refs?.results;
+
+            if (nextResults && container) {
+                container.innerHTML = nextResults.innerHTML;
+
+                const payloadEl = container.querySelector('[data-workspace-records]');
+                if (payloadEl) {
+                    try {
+                        const parsed = JSON.parse(payloadEl.textContent || '[]');
+                        window.dispatchEvent(new CustomEvent('ordo:records-updated', { detail: { records: parsed } }));
+                    } catch {
+                        // Keep existing drawer payload if JSON fails to parse.
+                    }
+                }
+
+                if (window.Alpine) {
+                    window.Alpine.initTree(container);
+                }
+
+                window.history.replaceState({}, '', url);
+            }
+        } catch {
+            // Fall back to regular navigation if fetch fails.
+            window.location.href = url;
+        } finally {
+            if (seq === this.requestSeq) {
+                this.loading = false;
+            }
+        }
+    },
+
+    reset() {
+        this.filters = {
+            q: '',
+            client: '',
+            classification: '',
+            index: '',
+            source: '',
+            date: '',
+        };
+        this.apply();
     },
 }));
 
@@ -1699,6 +1877,10 @@ Alpine.data('classificationBrowser', (scheme) => ({
     mode: null,
     parent: '',
     scheme,
+    selectedPreset: '',
+    newSubNumber: '',
+    newSubName: '',
+    newSubDescription: '',
 
     // Helper state for Add Classification preset selection
     newClassification: {
@@ -1756,9 +1938,46 @@ Alpine.data('classificationBrowser', (scheme) => ({
         return (this.scheme ?? []).filter((entry) => this.matches(entry.text)).length;
     },
 
+    get formattedSubCode() {
+        const parentCode = String(this.parent ?? '').trim();
+        const rawSub = String(this.newSubNumber ?? '').trim().replace(/^-+/, '');
+
+        if (! parentCode || ! rawSub) {
+            return '';
+        }
+
+        // If the user already typed the parent prefix (e.g. 1001-2), extract the suffix cleanly.
+        const stripped = rawSub.startsWith(`${parentCode}-`)
+            ? rawSub.slice(parentCode.length + 1)
+            : rawSub;
+
+        if (! stripped) {
+            return '';
+        }
+
+        const formattedSuffix = /^\d+$/.test(stripped)
+            ? stripped.padStart(2, '0')
+            : stripped;
+
+        return `${parentCode}-${formattedSuffix}`;
+    },
+
+    setCreateKind(kind) {
+        this.mode = kind;
+        if (kind === 'classification') {
+            this.selectedPreset = '';
+        } else if (kind === 'index' && ! this.parent && Array.isArray(this.scheme) && this.scheme.length > 0) {
+            this.parent = this.scheme[0].code;
+        }
+    },
+
     open(mode, parent = '') {
         this.mode = mode;
-        this.parent = parent;
+        this.parent = parent || (mode === 'index' && Array.isArray(this.scheme) && this.scheme.length > 0 ? this.scheme[0].code : '');
+        this.selectedPreset = '';
+        this.newSubNumber = '';
+        this.newSubName = '';
+        this.newSubDescription = '';
         if (mode === 'classification') {
             this.newClassification = { code: '', name: '', description: '' };
         }
@@ -1814,6 +2033,8 @@ Alpine.data('classificationBrowser', (scheme) => ({
             this.newClassification.code = presets[code].code;
             this.newClassification.name = presets[code].name;
             this.newClassification.description = presets[code].description;
+        } else if (code === '') {
+            this.newClassification = { code: '', name: '', description: '' };
         }
     },
 
@@ -1907,6 +2128,7 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
     reReadUrl: reReadUrl ?? '',
     statusUrl: statusUrl ?? '',
     form: {
+        client_id: '',
         record_classification_id: '',
         record_index_id: '',
         title: '',
@@ -2085,6 +2307,7 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
         this.pane = 'preview';
 
         this.form = {
+            client_id: '',
             record_classification_id: item.suggestedClassificationId || '',
             record_index_id: item.suggestedIndexId || '',
             title: item.title || '',

@@ -73,12 +73,14 @@ class RecordSearchService
                     "title LIKE ? ESCAPE '!'",
                     [$filters['q']],
                 )
+                    ->orWhereRaw("record_number LIKE ? ESCAPE '!'", [$filters['q']])
                     ->orWhereRaw("document_reference LIKE ? ESCAPE '!'", [$filters['q']])
                     ->orWhereRaw("id LIKE ? ESCAPE '!'", [$filters['q']])
                     ->orWhereRaw("source LIKE ? ESCAPE '!'", [$filters['q']])
                     ->orWhereRaw("external_reference_number LIKE ? ESCAPE '!'", [$filters['q']])
                     ->orWhereRaw("notes LIKE ? ESCAPE '!'", [$filters['q']])
             ))
+            ->when($this->filled($filters, 'client'), fn (Builder $q) => $q->where('client_id', $filters['client']))
             // OCR text lives on the file rows, so a full-text hit is a whereHas.
             ->when($this->filled($filters, 'ocr'), fn (Builder $q) => $q->whereHas(
                 'files',
@@ -114,6 +116,7 @@ class RecordSearchService
     {
         return [
             'q' => '',
+            'client' => '',
             'ocr' => '',
             'classification' => '',
             'index' => '',

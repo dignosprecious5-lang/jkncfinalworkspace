@@ -283,9 +283,39 @@ class RecordServiceTest extends TestCase
 
         $response->assertOk();
 
-        foreach (['Doc Ref', 'Record ID', 'Document Title', 'Classification', 'Index', 'Source', 'Document Date', 'Amount', 'Origin', 'OCR', 'Status'] as $header) {
+        foreach (['Record ID', 'Document Title', 'Client', 'Classification', 'Index', 'Source', 'Document Date', 'Amount', 'Origin', 'OCR', 'Status'] as $header) {
             $response->assertSee($header);
         }
+    }
+
+    public function test_records_can_be_tagged_with_a_client_and_filtered_by_client(): void
+    {
+        $other = $this->fileRecord([
+            'title' => 'Unassigned Memo',
+        ]);
+
+        $client = Company::create([
+            'tenant_id' => $this->company->tenant_id,
+            'name' => 'Acme Holdings Corp',
+        ]);
+
+        $matched = $this->fileRecord([
+            'title' => 'Acme BIR Form 2303',
+            'client_id' => $client->id,
+        ]);
+
+        $response = $this->get(route('records.index', ['client' => $client->id]));
+
+        $response->assertOk();
+        $response->assertSee('Acme BIR Form 2303');
+        $response->assertSee('Acme Holdings Corp');
+        $response->assertSee($matched->record_number);
+        $response->assertDontSee('Unassigned Memo');
+
+        $workspace = $response->viewData('workspaceRecords');
+        $this->assertCount(1, $workspace);
+        $this->assertSame('Acme Holdings Corp', $workspace[0]['clientName']);
+        $this->assertSame($matched->record_number, $workspace[0]['recordNumber']);
     }
 
     public function test_the_controller_updates_and_archives_through_the_register(): void
@@ -353,6 +383,7 @@ class RecordServiceTest extends TestCase
         );
 
         $record = $this->app->make(RecordFilingService::class)->file($item, [
+            'client_id' => $attributes['client_id'] ?? null,
             'record_classification_id' => $classification->id,
             'record_index_id' => $index->id,
             'source' => $attributes['source'] ?? 'Securities and Exchange Commission',

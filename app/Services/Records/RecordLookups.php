@@ -2,6 +2,7 @@
 
 namespace App\Services\Records;
 
+use App\Models\Company;
 use App\Models\RecordClassification;
 use App\Models\RecordIndex;
 use App\Models\RecordSource;
@@ -40,6 +41,7 @@ class RecordLookups
         'indexes',
         'indexes_by_classification',
         'sources',
+        'clients',
     ];
 
     public function __construct(private readonly CompanyContext $context) {}
@@ -130,6 +132,28 @@ class RecordLookups
         return $this->sources()
             ->reject(fn (RecordSource $source): bool => strcasecmp($source->name, 'Other') === 0)
             ->values();
+    }
+
+    /**
+     * ORDO Companies offered as Clients for record tagging and register filtering.
+     *
+     * @return Collection<int, Company>
+     */
+    public function clients(): Collection
+    {
+        $tenantId = $this->context->tenantId();
+
+        return $this->remember(
+            'clients',
+            Company::class,
+            fn (): Collection => Company::query()
+                ->where(function ($query) use ($tenantId): void {
+                    $query->where('tenant_id', $tenantId)
+                        ->orWhereNull('tenant_id');
+                })
+                ->orderBy('id')
+                ->get(),
+        )->sortBy(fn (Company $company): string => mb_strtolower((string) $company->name))->values();
     }
 
     /**

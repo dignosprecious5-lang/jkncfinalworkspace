@@ -3,6 +3,7 @@
 namespace App\Services\Records;
 
 use App\Enums\RecordStatus;
+use App\Models\Company;
 use App\Models\Record;
 use App\Models\RecordActivityLog;
 use App\Models\User;
@@ -45,6 +46,9 @@ class RecordService
             }
 
             $changes = array_filter([
+                'client_id' => array_key_exists('client_id', $attributes)
+                    ? $this->resolveClientId($attributes['client_id'], (string) $locked->tenant_id)
+                    : $locked->client_id,
                 'title' => $this->text($attributes['title'] ?? null, $locked->title),
                 'document_date' => $attributes['document_date'] ?? $locked->document_date,
                 'source' => $attributes['source'] ?? $locked->source,
@@ -157,6 +161,25 @@ class RecordService
 
             return $locked->refresh();
         });
+    }
+
+    private function resolveClientId(mixed $clientId, string $tenantId): ?string
+    {
+        $id = trim((string) ($clientId ?? ''));
+
+        if ($id === '') {
+            return null;
+        }
+
+        $exists = Company::query()
+            ->whereKey($id)
+            ->where(function ($query) use ($tenantId): void {
+                $query->where('tenant_id', $tenantId)
+                    ->orWhereNull('tenant_id');
+            })
+            ->exists();
+
+        return $exists ? $id : null;
     }
 
     private function guardRecordScope(Record $record): void
