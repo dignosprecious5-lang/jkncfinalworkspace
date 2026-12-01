@@ -52,7 +52,16 @@ class RecordClassificationController extends Controller
             ->where('company_id', $companyId)
             ->with(['indexes' => fn ($query) => $query->orderBy('sort_order')->orderBy('code')])
             ->orderBy('code')
-            ->get();
+            ->get()
+            ->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+
+        $classifications->each(function (RecordClassification $classification): void {
+            $classification->setRelation(
+                'indexes',
+                $classification->indexes->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)->values()
+            );
+        });
 
         return view('records.classifications', [
             'title' => 'Classifications',

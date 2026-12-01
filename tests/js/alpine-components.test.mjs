@@ -683,3 +683,70 @@ describe("recordRegisterFilter", () => {
         assert.equal(filter.exportUrl(), "/records/export?q=BIR&client=42&classification=401");
     });
 });
+
+
+describe("OCR text highlighting and search after spread", () => {
+    test("recordDrawer highlights matches and counts them dynamically", () => {
+        const drawer = components.recordDrawer([
+            {
+                id: "rec-1",
+                recordNumber: "REC-2026-000001",
+                title: "BIR Cert",
+                files: [
+                    {
+                        id: "file-1",
+                        name: "bir.pdf",
+                        fileRole: "master",
+                        version: 1,
+                        ocrText: "CERTIFICATE OF REGISTRATION\nOCN 2RC0000601114\nTRE14 ASIA INC.",
+                    },
+                ],
+            },
+        ]);
+
+        drawer.show("rec-1");
+        assert.ok(drawer.highlightedOcrText().includes("CERTIFICATE OF REGISTRATION"));
+        assert.equal(drawer.ocrMatchCount(), 0);
+
+        drawer.ocrSearchQuery = "2RC0000601114";
+        assert.equal(drawer.ocrMatchCount(), 1);
+        assert.ok(drawer.highlightedOcrText().includes("<mark"));
+        assert.ok(drawer.highlightedOcrText().includes("2RC0000601114</mark>"));
+    });
+});
+
+describe("classifyDrawer document intelligence auto-fill", () => {
+    test("reads title, external reference, classification, index, source and date from OCR text", () => {
+        const drawer = components.classifyDrawer(
+            [
+                {
+                    id: "intake-bir",
+                    title: "Tre14 Asia Inc. BIR Cert",
+                    files: [
+                        {
+                            id: "f-bir",
+                            name: "Tre14 Asia Inc. BIR Cert.pdf",
+                            fileRole: "master",
+                            version: 1,
+                            ocrStatus: "ready",
+                            ocrText: "BIR Form No. 2303\nOCN 2RC0000601114\nCERTIFICATE OF REGISTRATION\nTIN 432-443-154-000 NAME TRE14 ASIA INC. REGISTRATION DATE 02/15/2013",
+                        },
+                    ],
+                },
+            ],
+            { c401: "BIR & Tax" },
+            { c401: [{ id: "i2303", code: "401-4", name: "Form 2303", label: "401-4 — Form 2303" }] },
+            { s1: "Bureau of Internal Revenue" },
+            "/records/unclassified",
+        );
+
+        drawer.show("intake-bir");
+
+        assert.equal(drawer.form.title, "Certificate of Registration — TRE14 ASIA INC.");
+        assert.equal(drawer.form.external_reference_number, "2RC0000601114");
+        assert.equal(drawer.form.record_classification_id, "c401");
+        assert.equal(drawer.form.record_index_id, "i2303");
+        assert.equal(drawer.form.source, "Bureau of Internal Revenue");
+        assert.equal(drawer.form.document_date, "2013-02-15");
+    });
+});

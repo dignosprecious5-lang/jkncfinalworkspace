@@ -39,29 +39,26 @@
          role="dialog" aria-modal="true" aria-labelledby="classify-drawer-title"
          x-on:click.stop>
 
-        <div class="grid h-full min-h-0 grid-cols-[minmax(430px,45%)_minmax(520px,55%)] max-[980px]:grid-cols-1 max-[980px]:grid-rows-[minmax(280px,42vh)_1fr]">
+        <div class="grid h-full min-h-0 grid-cols-[minmax(540px,56%)_minmax(400px,44%)] max-[980px]:grid-cols-1 max-[980px]:grid-rows-[minmax(320px,48vh)_1fr]">
 
-            {{-- ============ LEFT: DOCUMENT PREVIEW ============
-                 The same geometry and the same Document Holder as the record
-                 workspace, so one reader moving between the two drawers sees the
-                 document presented identically on both. --}}
+            {{-- ============ LEFT: DOCUMENT PREVIEW ============ --}}
             <section class="flex min-h-0 min-w-0 flex-col border-r border-ordo-line bg-white max-[980px]:border-r-0 max-[980px]:border-b">
-                <div class="border-b border-gray-200 px-[22px] pb-[18px] pt-[22px] bg-white">
+                <div class="shrink-0 border-b border-gray-200 px-5 py-3.5 bg-white">
                     <h3 class="m-0 text-base font-bold text-gray-900">Document Preview</h3>
-                    <p class="mt-1 mb-0 text-xs text-gray-500">
+                    <p class="mt-0.5 mb-0 text-xs text-gray-500">
                         Review the uploaded file while encoding its records information.
                     </p>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-auto bg-ordo-bg p-7">
-                    <div class="flex min-h-full flex-col rounded-[14px] border border-[#dfe5ed] bg-[#eef2f6] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,.04)]">
-                        <div class="mb-3 flex h-[38px] items-center justify-between rounded-full border border-ordo-line bg-white px-3.5 text-[10px] text-[#697386]">
+                <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-ordo-bg p-3">
+                    <div class="flex min-h-0 flex-1 flex-col rounded-[14px] border border-[#dfe5ed] bg-[#eef2f6] p-2.5 shadow-[0_2px_8px_rgba(15,23,42,.04)]">
+                        <div class="mb-2 flex h-[36px] shrink-0 items-center justify-between rounded-full border border-ordo-line bg-white px-3.5 text-[10px] text-[#697386]">
                             <strong class="text-[10px] font-semibold text-[#667085]">Document Holder</strong>
                             <div class="flex items-center gap-1.5">
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'preview' && 'active'"
                                         x-on:click="pane = 'preview'">Preview</button>
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'ocr' && 'active'"
-                                        x-on:click="pane = 'ocr'">OCR Text</button>
+                                        x-on:click="pane = 'ocr'; openOcrSearch()">OCR Text</button>
                                 <button type="button" class="mini-btn ocr hidden"
                                         x-bind:disabled="reReading || ! master"
                                         x-on:click="reRead()">
@@ -75,31 +72,22 @@
                              already carries the reference's 12px, and the reference
                              gives .doc-preview margin:0. --}}
                         <div class="min-h-0 flex-1 overflow-hidden rounded-lg border border-[#d9dee7] bg-white shadow-[0_2px_6px_rgba(15,23,42,.05)]">
-                            <div class="grid h-full min-h-[520px] place-items-center" x-show="pane === 'preview'">
+                            <div class="flex h-full w-full items-center justify-center bg-[#f8fafc]" x-show="pane === 'preview'">
                                 <template x-if="master && master.renderedUrl">
-                                    {{-- Word and Excel documents, shown as a page ORDO generates
-                                         from the file's own XML. The frame is sandboxed as
-                                         well as the response being: two layers, because this
-                                         is the only HTML ORDO serves, and it comes out of a
-                                         file the reader uploaded. --}}
                                     <iframe x-bind:src="master.renderedUrl" sandbox=""
                                             title="Document preview"
-                                            class="h-full min-h-[520px] w-full bg-white"></iframe>
+                                            class="h-full w-full bg-white"></iframe>
                                 </template><template x-if="master && master.isText">
-                                    {{-- Plain text and CSV are the one document family a browser
-                                         shows on its own, so a .txt finally previews instead of
-                                         asking to be downloaded. Served as text/plain and
-                                         sandboxed, so it is read, never run. --}}
                                     <iframe x-bind:src="master.previewUrl"
                                             title="Document preview"
-                                            class="h-full min-h-[520px] w-full bg-white"></iframe>
+                                            class="h-full w-full bg-white"></iframe>
                                 </template><template x-if="master && master.isImage">
                                     <img x-bind:src="master.previewUrl" x-bind:alt="master.name"
-                                         class="max-h-full w-full object-contain" />
+                                         class="h-full max-h-full w-full object-contain p-2" />
                                 </template>
                                 <template x-if="master && master.isPdf">
-                                    <iframe x-bind:src="master.previewUrl + '#toolbar=1&navpanes=0&view=FitH'"
-                                            title="Document preview" class="h-full min-h-[520px] w-full"></iframe>
+                                    <iframe x-bind:src="master.previewUrl + '#toolbar=1&navpanes=0&view=Fit'"
+                                            title="Document preview" class="h-full w-full"></iframe>
                                 </template>
                                 <template x-if="master && ! master.renderedUrl && ! master.isImage && ! master.isPdf && ! master.isText">
                                     {{-- A file the browser cannot render still has to be
@@ -134,27 +122,29 @@
                             {{-- Read-only, for the same reason as the record drawer:
                                  extracted text is the record of what the document
                                  said and is not something to edit in place. --}}
-                            <div class="flex h-full min-h-[520px] flex-col overflow-hidden p-3.5" x-show="pane === 'ocr'" x-cloak>
+                            <div class="flex h-full min-h-0 flex-col overflow-hidden p-3" x-show="pane === 'ocr'" x-cloak>
                                 <template x-if="master && master.ocrText">
-                                    <div class="flex h-full min-h-[480px] flex-col">
-                                        <div class="mb-3 flex items-center gap-2 border-b border-ordo-line pb-2.5" x-show="showOcrSearch" x-cloak>
+                                    <div class="flex h-full min-h-0 flex-col">
+                                        <div class="mb-2.5 flex shrink-0 items-center gap-2 border-b border-ordo-line pb-2">
                                             <div class="relative flex-1">
                                                 <span class="absolute left-2.5 top-2 text-[12px] text-ordo-muted">⌕</span>
                                                 <input type="search" x-model="ocrSearchQuery" x-ref="ocrSearchInput"
-                                                       placeholder="Search text in document..."
-                                                       class="w-full rounded-lg border border-ordo-line bg-white py-1.5 pl-8 pr-3 text-[11px] outline-none focus:border-ordo-blue" />
+                                                       x-on:input.debounce.120ms="scrollToFirstOcrMatch()"
+                                                       placeholder="Search text in document... (Ctrl+F)"
+                                                       class="w-full rounded-lg border border-ordo-line bg-white py-1.5 pl-8 pr-3 text-[12px] outline-none focus:border-ordo-blue" />
                                             </div>
                                             <template x-if="ocrSearchQuery && ocrSearchQuery.trim()">
-                                                <span class="shrink-0 text-[10px] text-ordo-muted"
-                                                      x-text="ocrMatchCount + (ocrMatchCount === 1 ? ' match' : ' matches')"></span>
+                                                <span class="shrink-0 rounded-md bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-900"
+                                                      x-text="ocrMatchCount() + (ocrMatchCount() === 1 ? ' match' : ' matches')"></span>
                                             </template>
-                                            <button type="button" x-on:click="closeOcrSearch()"
-                                                    class="px-1.5 py-1 text-[13px] leading-none text-ordo-muted hover:text-ordo-ink"
-                                                    title="Close search (Esc)">&times;</button>
+                                            <template x-if="ocrSearchQuery">
+                                                <button type="button" x-on:click="ocrSearchQuery = ''"
+                                                        class="rounded px-2 py-1 text-[11px] font-medium text-ordo-muted hover:bg-gray-100 hover:text-ordo-ink">Clear</button>
+                                            </template>
                                         </div>
-                                        <div class="min-h-[480px] flex-1 overflow-auto rounded-lg border border-gray-200 bg-[#f8fafc] p-4">
-                                            <pre class="whitespace-pre-wrap font-mono text-[12px] leading-[1.6] text-gray-800"
-                                                 x-html="highlightedOcrText || escapeHtml(master?.ocrText || '')"></pre>
+                                        <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-gray-200 bg-[#f8fafc] p-4" x-ref="classifyOcrBody">
+                                            <pre class="whitespace-pre-wrap font-mono text-[12px] leading-[1.65] text-gray-800"
+                                                 x-html="highlightedOcrText()"></pre>
                                         </div>
                                     </div>
                                 </template>
@@ -356,6 +346,12 @@
                                    class="mt-1 text-[10px] text-[#b42318]" x-text="fieldError('source_other')"></p>
                             </x-ordo.field>
                         </div>
+
+                        <x-ordo.field label="External Reference / Document No." full>
+                            <input type="text" name="external_reference_number" maxlength="255" x-model="form.external_reference_number"
+                                   placeholder="Auto-detected from document (e.g. OCN, Reg. No., Ref. No.)"
+                                   class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
+                        </x-ordo.field>
                     </div>
 
                     {{-- Advanced Details stays collapsed until the index asks for it, and
@@ -370,12 +366,7 @@
                         </summary>
 
                         <div class="mt-3 grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
-                            <x-ordo.field label="External Reference / Document No.">
-                                <input type="text" name="external_reference_number" maxlength="255" x-model="form.external_reference_number"
-                                       class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
-                            </x-ordo.field>
-
-                            <x-ordo.field label="Retention Period">
+                            <x-ordo.field label="Retention Period" full>
                                 <input type="text" name="retention_period" maxlength="50" x-model="form.retention_period"
                                        class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
                             </x-ordo.field>

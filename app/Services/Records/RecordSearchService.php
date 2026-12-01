@@ -97,7 +97,14 @@ class RecordSearchService
                 'index',
                 fn (Builder $inner) => $inner->where('code', $filters['index']),
             ))
-            ->when($this->filled($filters, 'source'), fn (Builder $q) => $q->where('source', $filters['source']))
+            ->when(
+                $this->filled($filters, 'source') && strcasecmp($filters['source'], 'Others') !== 0 && strcasecmp($filters['source'], 'Other') !== 0,
+                fn (Builder $q) => $q->where('source', $filters['source']),
+            )
+            ->when(
+                $this->filled($filters, 'source_other'),
+                fn (Builder $q) => $q->whereRaw("source LIKE ? ESCAPE '!'", [$filters['source_other']]),
+            )
             ->when($this->filled($filters, 'status'), fn (Builder $q) => $q->where('status', $filters['status']))
             ->when($this->filled($filters, 'date'), fn (Builder $q) => $q->whereDate('document_date', '=', $filters['date']))
             ->when(! $this->filled($filters, 'date') && $this->filled($filters, 'from'), fn (Builder $q) => $q->whereDate('document_date', '>=', $filters['from']))
@@ -121,6 +128,7 @@ class RecordSearchService
             'classification' => '',
             'index' => '',
             'source' => '',
+            'source_other' => '',
             'status' => '',
             'date' => '',
             'from' => '',
@@ -171,7 +179,7 @@ class RecordSearchService
      */
     private function escape(array $filters): array
     {
-        foreach (['q', 'ocr'] as $key) {
+        foreach (['q', 'ocr', 'source_other'] as $key) {
             if (! $this->filled($filters, $key)) {
                 continue;
             }

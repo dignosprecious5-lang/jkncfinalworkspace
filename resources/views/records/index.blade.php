@@ -19,79 +19,95 @@
                  'classification' => $filters['classification'],
                  'index' => $filters['index'],
                  'source' => $filters['source'],
+                 'source_other' => $filters['source_other'] ?? '',
                  'date' => $filters['date'] ?: ($filters['from'] ?: ''),
              ]))">
             <form method="GET" action="{{ route('records.index') }}"
                   x-on:submit.prevent="apply()"
-                  class="flex flex-nowrap items-center gap-2 overflow-x-auto rounded-lg border border-ordo-line bg-[#fbfcfe] px-3 py-2.5">
-                <input type="search" name="q" x-model="filters.q"
-                       x-on:input.debounce.250ms="apply()"
-                       placeholder="Search Record ID, title, reference, source..."
-                       aria-label="Search records"
-                       class="min-w-[200px] flex-1 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
+                  class="flex flex-col gap-2 rounded-lg border border-ordo-line bg-[#fbfcfe] px-3 py-2.5">
+                {{-- Row 1: Search bar only --}}
+                <div class="w-full">
+                    <input type="search" name="q" x-model="filters.q"
+                           x-on:input.debounce.250ms="apply()"
+                           placeholder="Search Record ID, title, reference, source..."
+                           aria-label="Search records"
+                           class="w-full rounded-lg border border-ordo-line bg-white px-3 py-2 text-[12px] outline-none focus:border-ordo-blue" />
+                </div>
 
-                <select name="client" x-model="filters.client"
-                        x-on:change="apply()"
-                        aria-label="Filter by client"
-                        class="max-w-[160px] shrink-0 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
-                    <option value="">All Clients</option>
-                    @foreach ($clients as $client)
-                        <option value="{{ $client->id }}" @selected(($filters['client'] ?? '') === (string) $client->id)>
-                            {{ $client->name }}
-                        </option>
-                    @endforeach
-                </select>
+                {{-- Row 2: Dropdown filters, manual Other source, Date, Reset & Export --}}
+                <div class="flex flex-wrap items-center gap-2">
+                    <select name="client" x-model="filters.client"
+                            x-on:change="apply()"
+                            aria-label="Filter by client"
+                            class="min-w-[140px] flex-1 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
+                        <option value="">All Clients</option>
+                        @foreach ($clients as $client)
+                            <option value="{{ $client->id }}" @selected(($filters['client'] ?? '') === (string) $client->id)>
+                                {{ $client->name }}
+                            </option>
+                        @endforeach
+                    </select>
 
-                <select name="classification" x-model="filters.classification"
-                        x-on:change="apply()"
-                        aria-label="Filter by classification"
-                        class="max-w-[165px] shrink-0 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
-                    <option value="">All Classifications</option>
-                    @foreach ($classifications as $classification)
-                        <option value="{{ $classification->code }}" @selected($filters['classification'] === $classification->code)>
-                            {{ $classification->code }} — {{ $classification->name }}
-                        </option>
-                    @endforeach
-                </select>
+                    <select name="classification" x-model="filters.classification"
+                            x-on:change="apply()"
+                            aria-label="Filter by classification"
+                            class="min-w-[155px] flex-1 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
+                        <option value="">All Classifications</option>
+                        @foreach ($classifications as $classification)
+                            <option value="{{ $classification->code }}" @selected($filters['classification'] === $classification->code)>
+                                {{ $classification->code }} — {{ $classification->name }}
+                            </option>
+                        @endforeach
+                    </select>
 
-                <select name="index" x-model="filters.index"
-                        x-on:change="apply()"
-                        aria-label="Filter by index"
-                        class="max-w-[155px] shrink-0 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
-                    <option value="">All Indexes</option>
-                    @foreach ($indexes as $index)
-                        <option value="{{ $index->code }}" @selected($filters['index'] === $index->code)>
-                            {{ $index->code }} — {{ $index->name }}
-                        </option>
-                    @endforeach
-                </select>
+                    <select name="index" x-model="filters.index"
+                            x-on:change="apply()"
+                            aria-label="Filter by index"
+                            class="min-w-[145px] flex-1 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
+                        <option value="">All Index</option>
+                        @foreach ($indexes as $index)
+                            <option value="{{ $index->code }}" @selected($filters['index'] === $index->code)>
+                                {{ $index->code }} — {{ $index->name }}
+                            </option>
+                        @endforeach
+                    </select>
 
-                <select name="source" x-model="filters.source"
-                        x-on:change="apply()"
-                        aria-label="Filter by source"
-                        class="max-w-[140px] shrink-0 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
-                    <option value="">All Sources</option>
-                    @foreach ($sources as $source)
-                        <option value="{{ $source->name }}" @selected($filters['source'] === $source->name)>{{ $source->name }}</option>
-                    @endforeach
-                </select>
+                    <select name="source" x-model="filters.source"
+                            x-on:change="if (filters.source !== 'Others') { filters.source_other = ''; apply(); } else { $nextTick(() => $refs.sourceOtherFilter?.focus()); }"
+                            aria-label="Filter by source"
+                            class="min-w-[135px] flex-1 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
+                        <option value="">All Sources</option>
+                        @foreach ($sourceOptions as $source)
+                            <option value="{{ $source->name }}" @selected($filters['source'] === $source->name)>{{ $source->name }}</option>
+                        @endforeach
+                        <option value="Others" @selected($filters['source'] === 'Others' || $filters['source'] === 'Other')>Others (Manual)</option>
+                    </select>
 
-                <input type="date" name="date" x-model="filters.date"
-                       x-on:change="apply()"
-                       title="Document date"
-                       aria-label="Document date"
-                       class="shrink-0 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
+                    <input type="text" name="source_other" x-ref="sourceOtherFilter"
+                           x-show="filters.source === 'Others'" x-cloak
+                           x-model="filters.source_other"
+                           x-on:input.debounce.250ms="apply()"
+                           placeholder="Type source..."
+                           aria-label="Manual source filter"
+                           class="min-w-[150px] flex-1 rounded-lg border border-ordo-blue bg-white px-2.5 py-2 text-[12px] outline-none focus:ring-1 focus:ring-ordo-blue" />
 
-                <button type="button" x-on:click="reset()"
-                        class="inline-flex shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition-colors">
-                    Reset
-                </button>
+                    <input type="date" name="date" x-model="filters.date"
+                           x-on:change="apply()"
+                           title="Document date"
+                           aria-label="Document date"
+                           class="shrink-0 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
 
-                <a x-bind:href="exportUrl()"
-                   href="{{ route('records.export', array_filter($filters)) }}"
-                   class="inline-flex shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition-colors">
-                    Export CSV
-                </a>
+                    <button type="button" x-on:click="reset()"
+                            class="inline-flex shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition-colors">
+                        Reset
+                    </button>
+
+                    <a x-bind:href="exportUrl()"
+                       href="{{ route('records.export', array_filter($filters)) }}"
+                       class="inline-flex shrink-0 items-center rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition-colors">
+                        Export CSV
+                    </a>
+                </div>
             </form>
 
             <div x-ref="results" data-records-results x-bind:class="loading ? 'opacity-60 transition-opacity' : ''">

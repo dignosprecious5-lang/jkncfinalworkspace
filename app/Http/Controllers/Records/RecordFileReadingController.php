@@ -150,6 +150,8 @@ class RecordFileReadingController extends Controller
      */
     private function state(RecordFile $file): JsonResponse
     {
+        $intake = $file->record_intake_item_id ? $file->intakeItem : null;
+
         return response()->json([
             'id' => (string) $file->id,
             'ocrStatus' => $file->ocr_status->value,
@@ -158,6 +160,12 @@ class RecordFileReadingController extends Controller
             'ocrError' => $file->ocr_error,
             'ocrText' => $file->ocr_text,
             'ocrCompletedAt' => $file->ocr_completed_at?->format('Y-m-d H:i'),
+            'suggestedTitle' => $intake?->title,
+            'suggestedExternalReference' => $intake?->external_reference_number,
+            'suggestedClassificationId' => $intake?->suggested_classification_id ? (string) $intake->suggested_classification_id : null,
+            'suggestedIndexId' => $intake?->suggested_index_id ? (string) $intake->suggested_index_id : null,
+            'suggestedSource' => $intake?->source,
+            'suggestedDocumentDate' => $intake?->document_date?->format('Y-m-d'),
         ]);
     }
 }

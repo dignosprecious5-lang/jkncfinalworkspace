@@ -60,7 +60,7 @@ class RecordLookups
                 ->where('is_active', true)
                 ->orderBy('code')
                 ->get(),
-        );
+        )->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
     /**
@@ -80,7 +80,7 @@ class RecordLookups
                 ->orderBy('sort_order')
                 ->orderBy('code')
                 ->get(),
-        )->groupBy('record_classification_id')->all();
+        )->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)->values()->groupBy('record_classification_id')->all();
     }
 
     /**
@@ -99,7 +99,7 @@ class RecordLookups
                 ->where('is_active', true)
                 ->orderBy('code')
                 ->get(),
-        );
+        )->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)->values();
     }
 
     /**

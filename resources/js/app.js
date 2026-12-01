@@ -580,8 +580,8 @@ function documentReading() {
             return String(str ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         },
 
-        get highlightedOcrText() {
-            const raw = this.master?.ocrText ?? '';
+        highlightedOcrText() {
+            const raw = this.getReadableFile()?.ocrText ?? '';
             if (! raw) {
                 return '';
             }
@@ -593,8 +593,8 @@ function documentReading() {
             return this.escapeHtml(raw).replace(regex, '<mark class="bg-amber-200 text-slate-900 rounded px-0.5 font-bold">$1</mark>');
         },
 
-        get ocrMatchCount() {
-            const raw = this.master?.ocrText ?? '';
+        ocrMatchCount() {
+            const raw = this.getReadableFile()?.ocrText ?? '';
             const q = (this.ocrSearchQuery || '').trim();
             if (! raw || ! q) {
                 return 0;
@@ -603,26 +603,22 @@ function documentReading() {
             return matches ? matches.length : 0;
         },
 
-        /**
-         * The file this pane is showing, or null when there is nothing to read.
-         *
-         * Overridden by whichever component spreads this in; both already expose a
-         * `master` getter, and this reads it rather than assuming a shape.
-         */
-        get readableFile() {
+        scrollToFirstOcrMatch() {
+            this.$nextTick(() => {
+                const container = this.$refs?.recordOcrBody || this.$refs?.classifyOcrBody;
+                const firstMark = container?.querySelector('mark');
+                if (firstMark) {
+                    firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+        },
+
+        getReadableFile() {
             return this.master ?? null;
         },
 
-        /**
-         * The wording shown when a read finished without producing text.
-         *
-         * Prefers the reason the server recorded. It is more useful than anything
-         * written here and it is the truth: until extraction exists the file
-         * genuinely was not read, and saying "no text available" without that
-         * would make a working queue look like a fault.
-         */
         ocrEmptyMessage() {
-            const file = this.readableFile;
+            const file = this.getReadableFile();
 
             return file?.ocrError
                 ? file.ocrError
@@ -660,7 +656,7 @@ function documentReading() {
         },
 
         readingUrls() {
-            const file = this.readableFile;
+            const file = this.getReadableFile();
 
             if (! file || ! this.reReadUrl || ! this.statusUrl) {
                 return null;
@@ -790,7 +786,7 @@ function documentReading() {
          * Move the bar and copy onto whatever the server says is true.
          */
         applyReadingState(state) {
-            const file = this.readableFile;
+            const file = this.getReadableFile();
 
             if (file) {
                 file.ocrStatus = state.ocrStatus;
@@ -812,6 +808,33 @@ function documentReading() {
             this.reReadStatus = state.ocrText
                 ? 'Read complete. Extracted text is available.'
                 : 'Read complete. No text was extracted.';
+
+            if (this.form && this.current) {
+                if (state.suggestedTitle) {
+                    const defaultStem = String(file?.name || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+                    if (! this.form.title || this.form.title.trim().toLowerCase() === defaultStem) {
+                        this.form.title = state.suggestedTitle;
+                    }
+                }
+                if (state.suggestedExternalReference && ! this.form.external_reference_number) {
+                    this.form.external_reference_number = state.suggestedExternalReference;
+                }
+                if (state.suggestedClassificationId && ! this.form.record_classification_id) {
+                    this.form.record_classification_id = String(state.suggestedClassificationId);
+                }
+                if (state.suggestedIndexId && ! this.form.record_index_id) {
+                    this.form.record_index_id = String(state.suggestedIndexId);
+                }
+                if (state.suggestedSource && ! this.form.source) {
+                    this.form.source = state.suggestedSource;
+                }
+                if (state.suggestedDocumentDate && ! this.form.document_date) {
+                    this.form.document_date = state.suggestedDocumentDate;
+                }
+                if (typeof this.autoDetectFields === 'function') {
+                    this.autoDetectFields(this.current);
+                }
+            }
 
             this.reReadMessage = state.ocrText
                 ? ''
@@ -987,9 +1010,11 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
             return '';
         }
 
+        const recordIdLabel = record.recordNumber || record.documentReference;
+
         return [
-            record.documentReference ? `DOC REF ${record.documentReference}` : null,
-            record.id,
+            recordIdLabel ? `RECORD ID ${recordIdLabel}` : null,
+            record.clientName || null,
             record.indexLabel || null,
         ].filter(Boolean).join(' • ');
     },
@@ -1533,6 +1558,7 @@ Alpine.data('recordRegisterFilter', (baseUrl, exportBaseUrl, initialFilters) => 
         classification: initialFilters?.classification ?? '',
         index: initialFilters?.index ?? '',
         source: initialFilters?.source ?? '',
+        source_other: initialFilters?.source_other ?? '',
         date: initialFilters?.date ?? '',
     },
     loading: false,
@@ -1616,6 +1642,7 @@ Alpine.data('recordRegisterFilter', (baseUrl, exportBaseUrl, initialFilters) => 
             classification: '',
             index: '',
             source: '',
+            source_other: '',
             date: '',
         };
         this.apply();
@@ -2322,11 +2349,10 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
             is_confidential: false,
         };
 
-        if (! this.form.record_classification_id || ! this.form.source || ! this.form.document_date) {
-            this.autoDetectFields(item);
-        }
+        this.autoDetectFields(item);
 
-        if (item.files?.[0] && (item.files[0].ocrStatus === 'queued' || item.files[0].ocrStatus === 'reading')) {
+        const masterFile = this.master;
+        if (masterFile && (masterFile.ocrStatus === 'queued' || masterFile.ocrStatus === 'reading')) {
             const urls = this.readingUrls();
             if (urls && urls.status) {
                 this.followReading(urls.status);
@@ -2337,14 +2363,98 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
     },
 
     autoDetectFields(item) {
-        const textToAnalyze = [
-            item.title || '',
-            item.files?.[0]?.name || '',
-            item.files?.[0]?.ocrText || '',
-        ].join(' ').toLowerCase();
+        const masterFile = currentMaster(item?.files ?? []);
+        const rawOcr = String(masterFile?.ocrText || '').trim();
+        const rawCombined = [rawOcr, item.title || '', masterFile?.name || ''].filter(Boolean).join('\n');
+        const textToAnalyze = rawCombined.toLowerCase();
 
         if (! textToAnalyze.trim()) {
             return;
+        }
+
+        // Auto-detect Document Title directly from OCR text if title is blank or still the raw filename
+        const defaultStem = String(masterFile?.name || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+        if (rawOcr && (! this.form.title || this.form.title.trim().toLowerCase() === defaultStem)) {
+            const knownTitles = [
+                ['CERTIFICATE OF REGISTRATION', 'Certificate of Registration'],
+                ['MEMORANDUM OF AGREEMENT', 'Memorandum of Agreement'],
+                ['GENERAL INFORMATION SHEET', 'General Information Sheet'],
+                ['ARTICLES OF INCORPORATION', 'Articles of Incorporation'],
+                ['CERTIFICATE OF INCORPORATION', 'Certificate of Incorporation'],
+                ["SECRETARY'S CERTIFICATE", "Secretary's Certificate"],
+                ['SECRETARY CERTIFICATE', "Secretary's Certificate"],
+                ['BOARD RESOLUTION', 'Board Resolution'],
+                ['MINUTES OF THE MEETING', 'Minutes of the Meeting'],
+                ['MINUTES OF MEETING', 'Minutes of Meeting'],
+                ['OFFICIAL RECEIPT', 'Official Receipt'],
+                ['SALES INVOICE', 'Sales Invoice'],
+                ['BILLING STATEMENT', 'Billing Statement'],
+                ['AUDITED FINANCIAL STATEMENTS', 'Audited Financial Statements'],
+                ['TAX CLEARANCE', 'Tax Clearance'],
+                ['AUTHORITY TO PRINT', 'Authority to Print'],
+                ["MAYOR'S PERMIT", "Mayor's Permit"],
+                ['BUSINESS PERMIT', 'Business Permit'],
+                ['TRANSFER CERTIFICATE OF TITLE', 'Transfer Certificate of Title'],
+                ['DEED OF ABSOLUTE SALE', 'Deed of Absolute Sale'],
+                ['CONTRACT OF LEASE', 'Contract of Lease'],
+                ['SERVICE AGREEMENT', 'Service Agreement'],
+            ];
+
+            const upperOcr = rawOcr.toUpperCase();
+            let baseTitle = '';
+            for (const [needle, label] of knownTitles) {
+                if (upperOcr.includes(needle)) {
+                    baseTitle = label;
+                    break;
+                }
+            }
+
+            let entity = '';
+            const suffix = '(?:INC\\.?|CORP\\.?|CORPORATION|LLC|LTD\\.?|CO\\.?|ENTERPRISES|HOLDINGS|TRADING)';
+            const namedMatch = rawOcr.match(new RegExp(`\\b(?:TAXPAYER\\s+)?NAME\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})`));
+            if (namedMatch) {
+                const cleaned = namedMatch[1].replace(/[ ]+/g, ' ').trim();
+                if (cleaned.length >= 4 && cleaned.length <= 80 && !/PHILIPPINES|REVENUE|INTERNAL/i.test(cleaned)) {
+                    entity = cleaned;
+                }
+            } else {
+                const lineRegex = new RegExp(`\\b([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})`);
+                for (const line of rawOcr.split(/\r?\n/)) {
+                    const lineMatch = line.match(lineRegex);
+                    if (lineMatch) {
+                        const cleaned = lineMatch[1]
+                            .replace(/[ ]+/g, ' ')
+                            .replace(/^.*\bNAME\s*[:\-]?\s*/i, '')
+                            .trim();
+                        if (cleaned.length >= 4 && cleaned.length <= 80 && !/PHILIPPINES|REVENUE|INTERNAL/i.test(cleaned)) {
+                            entity = cleaned;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (baseTitle) {
+                this.form.title = entity ? `${baseTitle} — ${entity}` : baseTitle;
+            }
+        }
+
+        // Auto-detect External Reference No. (OCN, SEC/Company Reg No., Cert/Res/Ref/Invoice/OR No., TIN)
+        if (! this.form.external_reference_number) {
+            const refPatterns = [
+                /\bOCN\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{5,24})\b/i,
+                /\b(?:Company|SEC)\s+Reg(?:istration)?\.?\s*No\.?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{4,28})\b/i,
+                /\b(?:Cert(?:ificate)?|Resolution|Permit|Document|Ref(?:erence)?|Invoice|O\.?R\.?|Receipt)\s*(?:No\.?|Number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,28})\b/i,
+                /\b(\d{3}-\d{3}-\d{3}(?:-\d{3,5})?)\b/,
+            ];
+
+            for (const pattern of refPatterns) {
+                const match = rawCombined.match(pattern);
+                if (match && match[1] && /\d/.test(match[1])) {
+                    this.form.external_reference_number = match[1].trim().replace(/[.,;:]+$/, '');
+                    break;
+                }
+            }
         }
 
         const hasWord = (word) => {
