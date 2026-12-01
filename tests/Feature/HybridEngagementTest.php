@@ -106,8 +106,38 @@ class HybridEngagementTest extends TestCase
             'engagement_type' => 'Hybrid Engagement',
             'stage' => 'Closed Won',
             'deal_status' => 'Won',
+            'services_products' => [
+                ['id' => 'hyb-item-1', 'type' => 'SERVICE', 'name' => 'Hybrid Advisory & Retainer', 'qty' => 1, 'unitPrice' => 50000, 'line_total' => 50000],
+            ],
             'planned_start_date' => '2026-10-01',
             'estimated_completion_date' => '2027-03-31',
+        ]);
+
+        $proposal = \App\Models\DealProposal::create([
+            'deal_id' => $deal->id,
+            'proposal_version' => 1,
+            'is_current' => true,
+            'status' => 'approved',
+            'client_form_sent_at' => now()->subDay(),
+            'client_approved_at' => now(),
+            'line_items_snapshot' => $deal->services_products,
+        ]);
+
+        $proposal->itemResponses()->create([
+            'line_item_id' => 'hyb-item-1',
+            'line_item_name' => 'Hybrid Advisory & Retainer',
+            'decision' => 'accepted',
+            'client_name' => 'Mark Spencer',
+            'responded_at' => now(),
+        ]);
+
+        \App\Models\DealPaymentAllocation::create([
+            'deal_id' => $deal->id,
+            'deal_proposal_id' => $proposal->id,
+            'recorded_by_id' => auth()->id(),
+            'request_id' => (string) \Illuminate\Support\Str::uuid(),
+            'payload' => ['scope' => 'item', 'itemId' => 'hyb-item-1', 'amount' => 50000, 'method' => 'Bank Transfer'],
+            'allocations' => [['item_id' => 'hyb-item-1', 'name' => 'Hybrid Advisory & Retainer', 'amount' => 50000]],
         ]);
 
         $provisioner = app(ProjectProvisioner::class);

@@ -968,6 +968,126 @@ class DealProposalAggregationService
     }
 
     /**
+     * Resolve raw source rows from the deal without resurrecting legacy rows
+     * when enhanced services_products is explicitly present.
+     */
+    public function sourceRows(Deal $deal): array
+    {
+        $attributes = $deal->getAttributes();
+        if (array_key_exists('services_products', $attributes) && $attributes['services_products'] !== null) {
+            return array_values(ServiceCatalogConfiguration::list(ServiceCatalogConfiguration::value($deal, 'services_products')));
+        }
+        $rows = [];
+        foreach (['services' => 'SERVICE', 'products' => 'PRODUCT'] as $field => $type) {
+            foreach (ServiceCatalogConfiguration::list(ServiceCatalogConfiguration::value($deal, $field)) as $entry) {
+                $rows[] = is_array($entry) ? array_merge($entry, ['type' => $type]) : ['name' => $entry, 'type' => $type];
+            }
+        }
+        return $rows;
+    }
+
+    /**
+     * Resolve catalog selections with diagnostics for ProductCatalogConfiguration.
+     */
+    public function resolveSelections(array $rows, array &$diagnostics): array
+    {
+        $items = [];
+        foreach (array_values($rows) as $index => $source) {
+            $issues = [];
+            if (! is_array($source)) {
+                $source = ['name' => is_scalar($source) ? (string) $source : '', 'raw' => $source];
+                $issues[] = 'Selection type is unresolved; choose an explicit Service or Product.';
+            }
+            $type = is_string($source['type'] ?? null) ? strtoupper($source['type']) : '';
+            $name = is_scalar($source['name'] ?? null) ? trim((string) $source['name']) : '';
+            if ($name === '') {
+                $issues[] = 'Selection has no safely readable name; original retained in source.';
+            }
+            $model = null;
+            $config = [];
+            $idKey = $type === 'PRODUCT' ? 'product_id' : 'service_id';
+            $catalogId = $source[$idKey] ?? null;
+            if (! in_array($type, ['SERVICE', 'PRODUCT'], true)) {
+                $issues[] = 'Unknown selection type; no catalog or engagement classification inferred.';
+            } elseif (empty($source['custom'])) {
+                $table = $type === 'PRODUCT' ? 'products' : 'services';
+                $nameColumn = $type === 'PRODUCT' ? 'product_name' : 'service_name';
+                if ($catalogId !== null && filter_var($catalogId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+                    $issues[] = "{$name}: invalid catalog primary ID; stored selection is retained.";
+                    $records = [];
+                } else {
+                    $records = ServiceCatalogConfiguration::rows($table, [$nameColumn], $catalogId !== null ? ['id' => $catalogId] : [], $issues);
+                    if ($catalogId === null) {
+                        $records = array_values(array_filter($records, fn ($row) => mb_strtolower(trim((string) $row[$nameColumn])) === mb_strtolower($name)));
+                    }
+                }
+                if (count($records) === 1) {
+                    $prototype = $type === 'PRODUCT' ? new Product : new Service;
+                    $model = $prototype->newFromBuilder($records[0]);
+                    $catalogId = $model->getKey();
+                    if ($name === '') {
+                        $name = (string) $records[0][$nameColumn];
+                    }
+                    $config = $type === 'PRODUCT'
+                        ? app(ProductCatalogConfiguration::class)->forProduct($model, $source['client_type'] ?? null)
+                        : app(ServiceCatalogConfiguration::class)->forService($model, $source['client_type'] ?? null);
+                    $issues = array_merge($issues, $config['diagnostics']);
+                } else {
+                    $issues[] = count($records) > 1 ? "{$name}: ambiguous catalog name; select by ID."
+                        : "{$name}: catalog record is unavailable; stored selection is retained.";
+                }
+            }
+            $price = null;
+            $saved = false;
+            foreach (['unitPrice', 'unit_price', 'price', 'amount'] as $key) {
+                if (array_key_exists($key, $source)) {
+                    $saved = true;
+                    $price = ServiceCatalogConfiguration::number($source[$key]);
+                    break;
+                }
+            }
+            if (! $saved) {
+                $price = $config['commercial']['price'] ?? null;
+            }
+            if ($price === null) {
+                $issues[] = "{$name}: price is unavailable; zero has not been substituted.";
+            }
+            $qty = array_key_exists('qty', $source) ? ServiceCatalogConfiguration::number($source['qty']) : null;
+            $discount = array_key_exists('discount', $source) ? ServiceCatalogConfiguration::number($source['discount']) : 0.0;
+            $tax = array_key_exists('tax', $source) ? ServiceCatalogConfiguration::number($source['tax']) : 0.0;
+            $total = array_key_exists('line_total', $source) ? ServiceCatalogConfiguration::number($source['line_total'])
+                : ($price !== null && $qty !== null && $discount !== null && $tax !== null ? round($qty * $price - $discount + $tax, 2) : null);
+            if ($qty !== null && $qty < 0 || $price !== null && $price < 0 || $total !== null && $total < 0) {
+                $issues[] = "{$name}: negative commercial values require review.";
+            }
+            $route = $source['route'] ?? null;
+            if ($route === null && isset($config['engagement_structure'])) {
+                $structures = ServiceCatalogConfiguration::list($config['engagement_structure']);
+                if (count($structures) === 1 && is_scalar(reset($structures))) {
+                    $route = reset($structures);
+                } elseif ($structures !== []) {
+                    $issues[] = "{$name}: multiple engagement structures require review.";
+                }
+            }
+            $item = array_merge($source, [
+                'id' => $source['id'] ?? null, 'index' => $index + 1, 'name' => $name, 'type' => $type,
+                'service_id' => $type === 'SERVICE' ? $catalogId : null,
+                'product_id' => $type === 'PRODUCT' ? $catalogId : null,
+                'item_code' => $source['item_code'] ?? $source['code'] ?? $config['sku'] ?? null,
+                'description' => $source['description'] ?? $config['scope_of_work'] ?? null,
+                'service_version_id' => $source['service_version_id'] ?? $config['service_version_id'] ?? null,
+                'qty' => $qty, 'unit_price' => $price, 'price_available' => $price !== null, 'has_saved_price' => $saved,
+                'discount' => $discount, 'tax' => $tax, 'line_total' => $total, 'route' => $route,
+                'model' => $model, 'source' => $source, 'diagnostics' => array_values(array_unique($issues)),
+            ]);
+            // Each input occurrence remains distinct, even for the same catalog ID.
+            $items[] = $item;
+            $diagnostics = array_merge($diagnostics, $issues);
+        }
+        return $items;
+    }
+
+    /**
      * Helper to split multiline strings into clean array of lines.
      */
     protected function splitLines(?string $val): array
