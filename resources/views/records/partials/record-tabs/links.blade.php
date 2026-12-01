@@ -8,10 +8,19 @@
                 destinations without duplicating the file.
             </div>
         </div>
-        <x-ordo.button type="button" variant="primary"
-                       x-bind:disabled="! current || archived"
-                       x-on:click="openPicker()"
-                       class="shrink-0 whitespace-nowrap">+ Add Link</x-ordo.button>
+        <div class="flex shrink-0 items-center gap-1.5">
+            @if (\Illuminate\Support\Facades\Route::has('transmittal.index'))
+                <a x-show="current && ! archived"
+                   x-bind:href="transmittalUrl()"
+                   class="inline-flex items-center rounded-lg border border-ordo-blue-border bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ordo-blue transition-colors hover:bg-[#f4f7ff] whitespace-nowrap">
+                    Send via Transmittal
+                </a>
+            @endif
+            <x-ordo.button type="button" variant="primary"
+                           x-bind:disabled="! current || archived"
+                           x-on:click="openPicker()"
+                           class="shrink-0 whitespace-nowrap">+ Add Link</x-ordo.button>
+        </div>
     </div>
 
     {{-- A link never copies a file, so neither side gains storage or a Record Unit. --}}
@@ -39,6 +48,14 @@
                 <template x-if="link.notes">
                     <small class="mt-1 block text-[9px] leading-[1.5] text-[#6b7280]" x-text="link.notes"></small>
                 </template>
+                @if (\Illuminate\Support\Facades\Route::has('transmittal.open-by-ref'))
+                    <template x-if="transmittalLinkUrl(link)">
+                        <a x-bind:href="transmittalLinkUrl(link)"
+                           class="mt-1 inline-block text-[10px] font-semibold text-ordo-blue hover:underline">
+                            Open Transmittal &rarr;
+                        </a>
+                    </template>
+                @endif
             </div>
             <form method="POST" x-bind:action="unlinkAction(link.id)"
                   class="max-[520px]:col-span-2 max-[520px]:justify-self-end">

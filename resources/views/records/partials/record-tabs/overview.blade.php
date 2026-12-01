@@ -42,6 +42,14 @@
     <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
         <x-ordo.field label="Client">
             <input type="text" disabled x-bind:value="dash(current ? current.clientName : null)" />
+            @if (\Illuminate\Support\Facades\Route::has('company.records'))
+                <template x-if="companyRecordsUrl()">
+                    <a x-bind:href="companyRecordsUrl()"
+                       class="mt-1 inline-block text-[10px] font-semibold text-ordo-blue hover:underline">
+                        Open Client Records Library &rarr;
+                    </a>
+                </template>
+            @endif
         </x-ordo.field>
         <x-ordo.field label="Status">
             <input type="text" disabled x-bind:value="current ? current.statusLabel : ''" />

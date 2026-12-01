@@ -1119,6 +1119,52 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
         return `/records/links/${linkId}`;
     },
 
+    companyRecordsUrl() {
+        if (! this.current?.clientId) {
+            return null;
+        }
+
+        return `/company/${encodeURIComponent(this.current.clientId)}/records`;
+    },
+
+    transmittalLinkUrl(link) {
+        const slug = String(link?.moduleSlug ?? link?.module ?? '').toLowerCase();
+        if (slug !== 'transmittal' || ! link?.linkedId) {
+            return null;
+        }
+
+        return `/transmittal/by-ref/${encodeURIComponent(link.linkedId)}`;
+    },
+
+    transmittalUrl() {
+        const record = this.current;
+        if (! record) {
+            return '#';
+        }
+
+        const recordNumber = record.recordNumber || record.documentReference || '';
+        const payload = {
+            source_type: 'record_library',
+            company_id: record.clientId || '',
+            mode: 'SEND',
+            party_name: record.clientName || '',
+            office_name: 'John Kelly & Company',
+            receiver_affiliation: record.clientName || '',
+            items: [{
+                no: 1,
+                record_id: record.id,
+                record_file_name: this.master?.name || null,
+                particular: record.indexLabel || record.classificationLabel || 'Official Record',
+                unique_id: recordNumber,
+                qty: 1,
+                description: record.title || '',
+                remarks: record.externalReference ? `Ref: ${record.externalReference}` : '',
+            }],
+        };
+
+        return `/transmittal?prefill=${encodeURIComponent(JSON.stringify(payload))}`;
+    },
+
     /**
      * The picker is scoped to the record in view, so its candidate list is fetched
      * on demand rather than shipped for every row on the page.
@@ -1243,6 +1289,8 @@ Alpine.data('recordPicker', (payload) => ({
     sourceRef: payload?.sourceRef ?? '',
     candidates: payload?.candidates ?? [],
     linkedIds: payload?.linkedIds ?? [],
+    transmittals: payload?.transmittals ?? [],
+    selectedTransmittalRef: '',
     mode: 'record',
     query: '',
     target: '',
@@ -1263,6 +1311,16 @@ Alpine.data('recordPicker', (payload) => ({
         this.open = true;
     },
 
+    chooseTransmittal(refNo) {
+        this.selectedTransmittalRef = refNo;
+        const found = this.transmittals.find((trn) => String(trn.refNo) === String(refNo));
+        if (found) {
+            this.module = 'Transmittal';
+            this.referenceId = found.refNo;
+            this.linkedLabel = found.label;
+        }
+    },
+
     visibleCandidates() {
         const needle = this.query.trim().toLowerCase();
 
@@ -1270,7 +1328,7 @@ Alpine.data('recordPicker', (payload) => ({
             return this.candidates;
         }
 
-        return this.candidates.filter((candidate) => [candidate.title, candidate.documentReference, candidate.indexLabel]
+        return this.candidates.filter((candidate) => [candidate.title, candidate.documentReference, candidate.recordNumber, candidate.indexLabel]
             .some((field) => String(field ?? '').toLowerCase().includes(needle)));
     },
 

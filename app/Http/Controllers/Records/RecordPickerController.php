@@ -55,6 +55,7 @@ class RecordPickerController extends Controller
             'record' => $source,
             'candidates' => $this->candidatePayload($source),
             'linkedIds' => $this->linkedIds($source),
+            'transmittals' => $this->transmittalCandidates(),
             'relationships' => LinkRelationship::options(),
             'search' => $search,
         ]);
@@ -198,11 +199,47 @@ class RecordPickerController extends Controller
             ->map(fn (Record $candidate): array => [
                 'id' => (string) $candidate->id,
                 'title' => $candidate->title,
+                'recordNumber' => (string) ($candidate->record_number ?: $candidate->document_reference),
                 'documentReference' => (string) $candidate->document_reference,
                 'indexLabel' => $candidate->index === null
                     ? ''
                     : sprintf('%s — %s', $candidate->index->code, $candidate->index->name),
             ])
+            ->all();
+    }
+
+    /**
+     * Recent V1 Transmittals when running inside the integrated ORDO application.
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function transmittalCandidates(): array
+    {
+        if (
+            ! class_exists(\App\Models\Transmittal::class)
+            || ! class_exists(\App\Services\TransmittalWorkflowBoundary::class)
+            || ! \Illuminate\Support\Facades\Schema::hasTable('transmittals')
+        ) {
+            return [];
+        }
+
+        return \App\Services\TransmittalWorkflowBoundary::v1Query()
+            ->latest()
+            ->limit(40)
+            ->get(['id', 'transmittal_no', 'party_name', 'office_name', 'mode', 'transmittal_date'])
+            ->map(static function ($trn): array {
+                $refNo = trim((string) ($trn->transmittal_no ?: ('TRN-' . $trn->id)));
+                $party = trim((string) ($trn->party_name ?: $trn->office_name ?: ''));
+                $label = $party !== ''
+                    ? sprintf('%s — %s (%s)', $refNo, $party, $trn->mode)
+                    : sprintf('%s (%s)', $refNo, $trn->mode);
+
+                return [
+                    'refNo' => substr($refNo, 0, 26),
+                    'label' => substr($label, 0, 255),
+                ];
+            })
+            ->values()
             ->all();
     }
 

@@ -12,9 +12,10 @@
 <div class="fixed inset-0 z-[70] bg-[rgba(15,23,42,.28)]" id="recordPickerModal"
      x-data="recordPicker(@js([
          'sourceId' => (string) $record->id,
-         'sourceRef' => (string) $record->document_reference,
+         'sourceRef' => (string) ($record->record_number ?: $record->document_reference),
          'linkedIds' => $linkedIds,
          'candidates' => $candidates,
+         'transmittals' => $transmittals ?? [],
      ]))"
      x-on:ordo:link-open.window="openFor($event.detail?.id)"
      x-on:keydown.escape.window="if (open) close()"
@@ -103,7 +104,7 @@
                                     <span class="min-w-0 flex-1">
                                         <strong class="block truncate text-[11px]" x-text="candidate.title"></strong>
                                         <small class="mt-0.5 block truncate text-[9px] text-[#98a2b3]">
-                                            <span x-text="candidate.documentReference"></span>
+                                            <span x-text="candidate.recordNumber || candidate.documentReference"></span>
                                             <span x-show="candidate.indexLabel"> &middot; <span x-text="candidate.indexLabel"></span></span>
                                             <span x-show="isLinked(candidate.id)"> &middot; Already linked</span>
                                         </small>
@@ -148,6 +149,20 @@
                                    placeholder="e.g. Transmittal or Corporate Governance"
                                    class="w-full rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
                         </x-ordo.field>
+
+                        <template x-if="module.trim().toLowerCase() === 'transmittal' && transmittals.length > 0">
+                            <div class="col-span-full">
+                                <x-ordo.field label="Select Existing Transmittal" help="Pick an existing Transmittal or enter a reference below.">
+                                    <select x-model="selectedTransmittalRef" x-on:change="chooseTransmittal(selectedTransmittalRef)"
+                                            class="w-full rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
+                                        <option value="">Choose a Transmittal...</option>
+                                        <template x-for="trn in transmittals" x-bind:key="trn.refNo">
+                                            <option x-bind:value="trn.refNo" x-text="trn.label"></option>
+                                        </template>
+                                    </select>
+                                </x-ordo.field>
+                            </div>
+                        </template>
 
                         <x-ordo.field label="Reference" required help="Up to 26 characters.">
                             <input type="text" name="reference_id" x-model="referenceId" maxlength="26"

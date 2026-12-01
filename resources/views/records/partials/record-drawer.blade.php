@@ -220,6 +220,13 @@
                 </div>
 
                 <div class="flex items-center justify-end gap-2 border-t border-ordo-line bg-white px-[22px] py-3.5">
+                    @if (\Illuminate\Support\Facades\Route::has('transmittal.index'))
+                        <a x-show="current && ! archived"
+                           x-bind:href="transmittalUrl()"
+                           class="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-ordo-blue-border bg-[#f4f7ff] px-3 py-1.5 text-[11px] font-semibold text-ordo-blue transition-colors hover:bg-blue-100/70">
+                            Send via Transmittal
+                        </a>
+                    @endif
                     <x-ordo.button type="button" variant="default" x-on:click="close()">Close</x-ordo.button>
                     <x-ordo.button type="button" variant="danger"
                                    x-bind:disabled="! current || archived"
