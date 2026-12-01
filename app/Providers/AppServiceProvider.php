@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Company;
 use App\Models\Record;
 use App\Models\RecordClassification;
 use App\Models\RecordIntakeItem;
@@ -9,6 +10,7 @@ use App\Policies\RecordClassificationPolicy;
 use App\Policies\RecordIntakeItemPolicy;
 use App\Policies\RecordPolicy;
 use App\Services\CompanyContext;
+use App\Services\Records\RecordLookups;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
@@ -52,6 +54,9 @@ class AppServiceProvider extends ServiceProvider
 
         $this->registerPolicies();
         $this->registerRateLimiters();
+
+        Company::saved(fn (Company $company) => RecordLookups::forgetClients($company->tenant_id ? (string) $company->tenant_id : null));
+        Company::deleted(fn (Company $company) => RecordLookups::forgetClients($company->tenant_id ? (string) $company->tenant_id : null));
     }
 
     /**

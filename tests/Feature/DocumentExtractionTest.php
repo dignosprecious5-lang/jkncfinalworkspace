@@ -197,6 +197,37 @@ public function test_a_newly_uploaded_file_starts_queued(): void
         $this->assertSame(OcrStatus::NeedsReview, $this->file->fresh()->ocr_status);
     }
 
+    public function test_a_docx_word_document_extracts_its_text_and_marks_ready(): void
+    {
+        $tmpPath = tempnam(sys_get_temp_dir(), 'ordo_docx_');
+        $zip = new \ZipArchive;
+        $zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
+        $zip->addFromString(
+            'word/document.xml',
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+            .'<w:body><w:p><w:r><w:t>BOARD RESOLUTION NO. 2026-01</w:t></w:r></w:p></w:body></w:document>'
+        );
+        $zip->close();
+
+        $bytes = (string) file_get_contents($tmpPath);
+        @unlink($tmpPath);
+
+        $this->storeRaw($this->file, $bytes, 'board-resolution.docx');
+        $this->file->forceFill([
+            'extension' => 'docx',
+            'mime_type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ])->save();
+
+        $this->runJob();
+
+        $file = $this->file->fresh();
+
+        $this->assertSame(OcrStatus::Ready, $file->ocr_status);
+        $this->assertStringContainsString('BOARD RESOLUTION NO. 2026-01', (string) $file->ocr_text);
+        $this->assertNull($file->ocr_error);
+    }
+
     public function test_an_image_is_sent_to_ocr_and_the_result_is_stored(): void
     {
         $this->mock(TesseractOcr::class)

@@ -316,6 +316,16 @@ class RecordServiceTest extends TestCase
         $this->assertCount(1, $workspace);
         $this->assertSame('Acme Holdings Corp', $workspace[0]['clientName']);
         $this->assertSame($matched->record_number, $workspace[0]['recordNumber']);
+
+        // Creating a new Company immediately refreshes the cached Clients dropdown
+        Company::create([
+            'tenant_id' => $this->company->tenant_id,
+            'name' => 'Brand New Client Inc.',
+        ]);
+
+        $this->get(route('records.index'))
+            ->assertOk()
+            ->assertSee('Brand New Client Inc.');
     }
 
     public function test_the_controller_updates_and_archives_through_the_register(): void

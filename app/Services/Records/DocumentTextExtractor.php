@@ -2,9 +2,12 @@
 
 namespace App\Services\Records;
 
+use DOMDocument;
+use DOMXPath;
 use RuntimeException;
 use Smalot\PdfParser\Parser;
 use Throwable;
+use ZipArchive;
 
 /**
  * Pulls plain text out of a stored document.
@@ -50,6 +53,8 @@ class DocumentTextExtractor
         return match (true) {
             $this->isText($mimeType, $extension) => $this->fromTextFile($absolutePath),
             $extension === 'pdf' => $this->fromPdfOrOcr($absolutePath, $mimeType, $extension),
+            $extension === 'docx' => $this->fromDocx($absolutePath),
+            $extension === 'xlsx' => $this->fromXlsx($absolutePath),
             $this->isImage($mimeType, $extension) => $this->fromOcr($absolutePath, $mimeType, $extension),
             default => $this->none('This format carries no readable text layer.'),
         };
@@ -142,6 +147,174 @@ class DocumentTextExtractor
 
         return $text === ''
             ? $this->none('The file is empty.')
+            : ['text' => $text, 'reason' => null];
+    }
+
+    /**
+     * Extract plain text from a Word (.docx) archive safely via ZipArchive + XML.
+     *
+     * @return array{text: string, reason: string|null}
+     */
+    private function fromDocx(string $absolutePath): array
+    {
+        if (! class_exists(ZipArchive::class)) {
+            return $this->none('ZIP support is unavailable to read Word documents.');
+        }
+
+        $zip = new ZipArchive;
+        if ($zip->open($absolutePath) !== true) {
+            return $this->none('The Word document could not be opened.');
+        }
+
+        try {
+            $parts = [];
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = (string) $zip->getNameIndex($i);
+                if ($name === 'word/document.xml' || preg_match('#^word/(header|footer)\d*\.xml$#', $name)) {
+                    $xml = $zip->getFromIndex($i);
+                    if (is_string($xml) && $xml !== '') {
+                        $extracted = $this->extractWordXmlText($xml);
+                        if ($extracted !== '') {
+                            $parts[] = $extracted;
+                        }
+                    }
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+
+        $text = trim(implode("\n\n", $parts));
+
+        return $text === ''
+            ? $this->none('The Word document contains no readable text.')
+            : ['text' => $text, 'reason' => null];
+    }
+
+    private function extractWordXmlText(string $xml): string
+    {
+        $previous = libxml_use_internal_errors(true);
+
+        try {
+            $dom = new DOMDocument;
+            if (! $dom->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+                return '';
+            }
+
+            $xpath = new DOMXPath($dom);
+            $xpath->registerNamespace('w', 'http://schemas.openxmlformats.org/wordprocessingml/2006/main');
+
+            $lines = [];
+            foreach ($xpath->query('//w:p') ?: [] as $paragraph) {
+                $runs = [];
+                foreach ($xpath->query('.//w:t | .//w:tab | .//w:br', $paragraph) ?: [] as $node) {
+                    if ($node->localName === 'tab') {
+                        $runs[] = "\t";
+                    } elseif ($node->localName === 'br') {
+                        $runs[] = "\n";
+                    } else {
+                        $runs[] = (string) $node->textContent;
+                    }
+                }
+
+                $line = trim(implode('', $runs));
+                if ($line !== '') {
+                    $lines[] = $line;
+                }
+            }
+
+            return implode("\n", $lines);
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+        }
+    }
+
+    /**
+     * Extract plain text from an Excel (.xlsx) archive safely via ZipArchive + XML.
+     *
+     * @return array{text: string, reason: string|null}
+     */
+    private function fromXlsx(string $absolutePath): array
+    {
+        if (! class_exists(ZipArchive::class)) {
+            return $this->none('ZIP support is unavailable to read Excel workbooks.');
+        }
+
+        $zip = new ZipArchive;
+        if ($zip->open($absolutePath) !== true) {
+            return $this->none('The Excel workbook could not be opened.');
+        }
+
+        $previous = libxml_use_internal_errors(true);
+
+        try {
+            $sharedStrings = [];
+            $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+            if (is_string($sharedXml) && $sharedXml !== '') {
+                $dom = new DOMDocument;
+                if ($dom->loadXML($sharedXml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+                    foreach ($dom->getElementsByTagName('si') as $si) {
+                        $sharedStrings[] = trim((string) $si->textContent);
+                    }
+                }
+            }
+
+            $rows = [];
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = (string) $zip->getNameIndex($i);
+                if (! preg_match('#^xl/worksheets/sheet\d+\.xml$#', $name)) {
+                    continue;
+                }
+
+                $sheetXml = $zip->getFromIndex($i);
+                if (! is_string($sheetXml) || $sheetXml === '') {
+                    continue;
+                }
+
+                $dom = new DOMDocument;
+                if (! $dom->loadXML($sheetXml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+                    continue;
+                }
+
+                foreach ($dom->getElementsByTagName('row') as $row) {
+                    $cells = [];
+                    foreach ($row->getElementsByTagName('c') as $cell) {
+                        $type = $cell->getAttribute('t');
+                        $valNode = $cell->getElementsByTagName('v')->item(0);
+                        $inlineNode = $cell->getElementsByTagName('is')->item(0);
+
+                        if ($type === 's' && $valNode !== null) {
+                            $idx = (int) $valNode->textContent;
+                            $value = $sharedStrings[$idx] ?? '';
+                        } elseif ($type === 'inlineStr' && $inlineNode !== null) {
+                            $value = trim((string) $inlineNode->textContent);
+                        } elseif ($valNode !== null) {
+                            $value = trim((string) $valNode->textContent);
+                        } else {
+                            $value = '';
+                        }
+
+                        if ($value !== '') {
+                            $cells[] = $value;
+                        }
+                    }
+
+                    if ($cells !== []) {
+                        $rows[] = implode(' | ', $cells);
+                    }
+                }
+            }
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+            $zip->close();
+        }
+
+        $text = trim(implode("\n", $rows));
+
+        return $text === ''
+            ? $this->none('The Excel workbook contains no readable text.')
             : ['text' => $text, 'reason' => null];
     }
 

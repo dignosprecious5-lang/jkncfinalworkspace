@@ -142,18 +142,52 @@ class RecordLookups
     public function clients(): Collection
     {
         $tenantId = $this->context->tenantId();
+        $cacheKey = self::clientsCacheKey($tenantId);
 
-        return $this->remember(
-            'clients',
-            Company::class,
-            fn (): Collection => Company::query()
+        /** @var array<int, array<string, mixed>> $rows */
+        $rows = Cache::remember(
+            $cacheKey,
+            (int) config('ordo.lookup_cache_ttl', 300),
+            fn (): array => Company::query()
                 ->where(function ($query) use ($tenantId): void {
                     $query->where('tenant_id', $tenantId)
                         ->orWhereNull('tenant_id');
                 })
                 ->orderBy('id')
-                ->get(),
+                ->get()
+                ->map(fn (Model $row): array => $row->getAttributes())
+                ->all(),
+        );
+
+        $prototype = new Company;
+
+        return $prototype->newCollection()->make(
+            array_map(fn (array $row): Model => $prototype->newFromBuilder($row), $rows),
         )->sortBy(fn (Company $company): string => mb_strtolower((string) $company->name))->values();
+    }
+
+    /**
+     * Invalidate the cached Clients list immediately when a Company is created, updated, or deleted.
+     */
+    public static function forgetClients(?string $tenantId = null): void
+    {
+        if ($tenantId !== null && $tenantId !== '') {
+            Cache::forget(self::clientsCacheKey($tenantId));
+
+            return;
+        }
+
+        // Legacy companies in ORDO may have null tenant_id, so clear every tenant's client cache.
+        Company::query()
+            ->whereNotNull('tenant_id')
+            ->distinct()
+            ->pluck('tenant_id')
+            ->each(fn ($tid) => Cache::forget(self::clientsCacheKey((string) $tid)));
+    }
+
+    private static function clientsCacheKey(string $tenantId): string
+    {
+        return sprintf('ordo.lookups.clients.%s', $tenantId);
     }
 
     /**
@@ -179,6 +213,8 @@ class RecordLookups
         foreach (self::KEYS as $key) {
             Cache::forget(self::cacheKeyFor($tenantId, $companyId, $key));
         }
+
+        self::forgetClients($tenantId);
     }
 
     /**
