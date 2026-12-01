@@ -34,8 +34,10 @@
             </div>
         </div>
         <div class="flex shrink-0 gap-1.5">
-            <span class="rounded-full bg-[#f2f4f7] px-[7px] py-1 text-[8px] font-bold text-[#475467]">Uploaded</span>
-            <span class="rounded-full bg-[#f2f4f7] px-[7px] py-1 text-[8px] font-bold text-[#475467]">Records Management</span>
+            <span class="rounded-full bg-[#f2f4f7] px-[7px] py-1 text-[8px] font-bold text-[#475467]"
+                  x-text="current ? (current.originLabel || 'Uploaded') : 'Uploaded'"></span>
+            <span class="rounded-full bg-[#f2f4f7] px-[7px] py-1 text-[8px] font-bold text-[#475467]"
+                  x-text="current ? (current.originModuleLabel || 'Records Management') : 'Records Management'"></span>
         </div>
     </div>
 

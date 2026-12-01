@@ -155,4 +155,38 @@ class Record extends Model
     {
         return (int) $this->record_units;
     }
+
+    public function originLabel(): string
+    {
+        $identifiers = is_array($this->identifiers) ? $this->identifiers : [];
+        if (! empty($identifiers['origin_badge']) && is_string($identifiers['origin_badge'])) {
+            return $identifiers['origin_badge'];
+        }
+
+        $source = strtolower(trim((string) $this->source));
+        if ($this->record_intake_item_id === null) {
+            if ($source === 'transmittal') {
+                return 'Transmittal';
+            }
+            if (str_starts_with($source, 'company') || str_starts_with($source, 'sec-') || in_array($source, ['bylaws', 'gis', 'lgu', 'bir & tax', 'natgov', 'accounting', 'banking', 'legal'], true)) {
+                return 'Company';
+            }
+        }
+
+        return 'Uploaded';
+    }
+
+    public function originModuleLabel(): string
+    {
+        $identifiers = is_array($this->identifiers) ? $this->identifiers : [];
+        if (! empty($identifiers['origin_module']) && is_string($identifiers['origin_module'])) {
+            return $identifiers['origin_module'];
+        }
+
+        return match ($this->originLabel()) {
+            'Transmittal' => 'Transmittal Module',
+            'Company' => 'Company Module',
+            default => 'Records Management',
+        };
+    }
 }

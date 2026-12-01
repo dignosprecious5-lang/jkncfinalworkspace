@@ -176,7 +176,8 @@
                                         @endif
                                     </td>
                                     <td class="px-3 py-2.5">
-                                        <x-ordo.pill>Uploaded</x-ordo.pill>
+                                        @php $originLabel = $record->originLabel(); @endphp
+                                        <x-ordo.pill :tone="$originLabel === 'Uploaded' ? 'neutral' : 'blue'">{{ $originLabel }}</x-ordo.pill>
                                     </td>
                                     <td class="px-3 py-2.5">
                                         <x-ordo.pill :tone="$searchable ? 'blue' : 'neutral'">

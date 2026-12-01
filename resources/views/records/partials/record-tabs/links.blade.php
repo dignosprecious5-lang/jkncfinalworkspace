@@ -8,19 +8,10 @@
                 destinations without duplicating the file.
             </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-            @if (\Illuminate\Support\Facades\Route::has('transmittal.index'))
-                <a x-show="current && ! archived"
-                   x-bind:href="transmittalUrl()"
-                   class="inline-flex items-center rounded-lg border border-ordo-blue-border bg-white px-2.5 py-1.5 text-[11px] font-semibold text-ordo-blue transition-colors hover:bg-[#f4f7ff] whitespace-nowrap">
-                    Send via Transmittal
-                </a>
-            @endif
-            <x-ordo.button type="button" variant="primary"
-                           x-bind:disabled="! current || archived"
-                           x-on:click="openPicker()"
-                           class="shrink-0 whitespace-nowrap">+ Add Link</x-ordo.button>
-        </div>
+        <x-ordo.button type="button" variant="primary"
+                       x-bind:disabled="! current || archived"
+                       x-on:click="openPicker()"
+                       class="shrink-0 whitespace-nowrap">+ Add Link</x-ordo.button>
     </div>
 
     {{-- A link never copies a file, so neither side gains storage or a Record Unit. --}}

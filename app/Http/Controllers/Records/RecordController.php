@@ -104,6 +104,8 @@ class RecordController extends Controller
             'indexCode' => $record->index?->code,
             'documentDate' => $record->document_date?->format('Y-m-d'),
             'source' => $record->source,
+            'originLabel' => $record->originLabel(),
+            'originModuleLabel' => $record->originModuleLabel(),
             'externalReference' => $record->external_reference_number,
             'amount' => $record->amount,
             'currency' => $record->currency,
