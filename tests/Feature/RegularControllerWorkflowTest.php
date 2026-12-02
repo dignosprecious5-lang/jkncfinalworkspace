@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Contact;
 use App\Models\Deal;
+use App\Models\DealProposal;
 use App\Models\Project;
 use App\Models\ProjectNtp;
 use App\Models\ProjectSowReport;
@@ -13,6 +14,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use PDO;
 use PDOException;
@@ -165,14 +167,46 @@ class RegularControllerWorkflowTest extends TestCase
         $this->assertCount(1, data_get($regular->metadata, 'regular_cycle.history', []));
     }
 
-    public function test_manual_approve_rsat_fails_closed_when_payment_dependency_or_schema_missing(): void
+    public function test_eligible_paid_deal_can_approve_rsat_while_unpaid_and_missing_schema_fail_closed(): void
     {
         $admin = $this->makeUser('SuperAdmin');
-        $regular = $this->makeRegular([], true, true);
+
+        // 1. Ineligible unpaid Deal -> rejected
+        $unpaidRegular = $this->makeRegular([], true, true);
+        $this->actingAs($admin)
+            ->post(route('regular.rsat.manual-approve', $unpaidRegular), [
+                'approval_note' => 'Unpaid deal must be rejected',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('activated_items');
+
+        // 2. Legitimate paid Deal (production payment_confirmed_at rule) -> proceeds
+        $paidRegular = $this->makeRegular([], true, true);
+        DealProposal::create([
+            'deal_id' => $paidRegular->deal_id,
+            'reference_id' => 'PROP-PAID-' . random_int(1000, 9999),
+            'status' => 'approved',
+            'payment_confirmed_at' => now(),
+            'payment_confirmed_by_name' => 'Finance Approver',
+        ]);
 
         $this->actingAs($admin)
-            ->post(route('regular.rsat.manual-approve', $regular), [
-                'approval_note' => 'Must fail closed when payment eligibility is unavailable',
+            ->post(route('regular.rsat.manual-approve', $paidRegular), [
+                'approval_note' => 'Paid deal should proceed',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $paidRegular->refresh();
+        $this->assertSame('For NTP Approval', $paidRegular->status);
+
+        // 3. Missing required payment schema -> fails closed
+        Schema::partialMock()->shouldReceive('hasTable')->with('deal_proposals')->andReturn(false);
+        Schema::partialMock()->shouldReceive('hasTable')->andReturn(true);
+
+        $this->actingAs($admin)
+            ->post(route('regular.rsat.manual-approve', $unpaidRegular), [
+                'approval_note' => 'Missing schema must fail closed',
             ])
             ->assertRedirect()
             ->assertSessionHasErrors('activated_items');

@@ -604,16 +604,27 @@ class RegularController extends Controller
 
         if ($linkedDeal = $regular->deal()->first()) {
             if (
-                ! class_exists(\App\Services\DealPaymentEligibility::class)
-                || ! Schema::hasTable('deal_proposals')
-                || ! Schema::hasTable('deal_payment_allocations')
+                class_exists(\App\Services\DealPaymentEligibility::class)
+                && Schema::hasTable('deal_proposals')
+                && Schema::hasTable('deal_payment_allocations')
             ) {
+                app(\App\Services\DealPaymentEligibility::class)->assertActivationAllowed($linkedDeal);
+            } elseif (Schema::hasTable('deal_proposals') && Schema::hasColumns('deal_proposals', ['deal_id', 'payment_confirmed_at', 'invoice_status'])) {
+                $proposal = $linkedDeal->proposal()->first();
+                $isPaid = $proposal && (
+                    $proposal->payment_confirmed_at !== null
+                    || in_array(strtolower((string) $proposal->invoice_status), ['approved', 'payment_confirmed'], true)
+                );
+                if (! $isPaid) {
+                    throw ValidationException::withMessages([
+                        'activated_items' => 'Deal proposal payment must be confirmed before approving RSAT.',
+                    ]);
+                }
+            } else {
                 throw ValidationException::withMessages([
                     'activated_items' => 'Payment eligibility verification is unavailable. Deal-linked RSAT approval is blocked.',
                 ]);
             }
-
-            app(\App\Services\DealPaymentEligibility::class)->assertActivationAllowed($linkedDeal);
         }
         $validated = $request->validate([
             'signed_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:10240'],
