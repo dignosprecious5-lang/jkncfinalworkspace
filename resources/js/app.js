@@ -923,6 +923,43 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
     versionUrl: versionUrl ?? '',
     copiedOcr: false,
     copyFailed: false,
+    transmittingToTransmittal: false,
+    transmitError: '',
+
+    async transmitToTransmittal() {
+        if (! this.current || this.archived || this.current.transmittalReady || this.transmittingToTransmittal) {
+            return;
+        }
+
+        this.transmittingToTransmittal = true;
+        this.transmitError = '';
+
+        try {
+            const response = await fetch(`/records/${encodeURIComponent(this.current.id)}/transmittal-ready`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': this.csrf(),
+                    'X-Requested-With': 'XMLHttpRequest',
+                    Accept: 'application/json',
+                },
+            });
+
+            if (! response.ok) {
+                this.transmitError = 'Could not send this record to Transmittal. Please try again.';
+                return;
+            }
+
+            this.current.transmittalReady = true;
+            const listed = this.records.find((r) => String(r.id) === String(this.current.id));
+            if (listed) {
+                listed.transmittalReady = true;
+            }
+        } catch {
+            this.transmitError = 'Could not send this record to Transmittal. Please try again.';
+        } finally {
+            this.transmittingToTransmittal = false;
+        }
+    },
 
     /**
      * Copy the extracted text to the clipboard.

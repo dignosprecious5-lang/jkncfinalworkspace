@@ -399,7 +399,7 @@ class TransmittalController extends Controller implements HasMiddleware
                         'linked_id' => (string) $transmittal->id,
                     ],
                     [
-                        'relationship' => \App\Enums\LinkRelationship::AttachedTo,
+                        'link_type' => \App\Enums\LinkRelationship::Supports,
                         'linked_label' => trim($transmittal->tracking_number.' — '.$transmittal->subject),
                         'created_by' => $user?->id,
                     ]

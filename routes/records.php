@@ -171,6 +171,10 @@ Route::middleware(['auth', 'ordo.context'])->group(function (): void {
         ->middleware(['ordo.record', 'can:archive,record'])
         ->name('records.archive');
 
+    Route::post('/records/{record}/transmittal-ready', [RecordController::class, 'markTransmittalReady'])
+        ->middleware(['ordo.record', 'can:view,record'])
+        ->name('records.transmittal-ready');
+
     Route::post('/records/{record}/files/supporting', [RecordFileAttachmentController::class, 'supportingFile'])
         ->middleware(['ordo.record', 'can:update,record'])
         ->name('records.files.supporting');

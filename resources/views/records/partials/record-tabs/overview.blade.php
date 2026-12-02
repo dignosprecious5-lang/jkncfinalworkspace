@@ -1,21 +1,36 @@
 {{-- Overview: the confirmed, filed identity of this record. --}}
 <div x-show="activeTab === 'overview'" x-cloak>
-    @if (\Illuminate\Support\Facades\Route::has('transmittals.smart-upload'))
-        <template x-if="current && ! archived">
-            <div class="mb-3 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2.5">
+    <template x-if="current && ! archived">
+        <div class="mb-3 rounded-lg border px-3 py-2.5 transition-colors"
+             x-bind:class="current.transmittalReady ? 'border-emerald-200 bg-emerald-50/70' : 'border-blue-200 bg-blue-50/70'">
+            <div class="flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                    <div class="text-[11px] font-semibold text-blue-900">Ready for Transmittal</div>
-                    <div class="mt-0.5 text-[10px] text-blue-700">
-                        Send this official record directly to Transmittal without re-running OCR.
-                    </div>
+                    <div class="text-[11px] font-semibold"
+                         x-bind:class="current.transmittalReady ? 'text-emerald-900' : 'text-blue-900'"
+                         x-text="current.transmittalReady ? 'Already in Transmittal Record Management' : 'Send to Transmittal Record Management'"></div>
+                    <div class="mt-0.5 text-[10px]"
+                         x-bind:class="current.transmittalReady ? 'text-emerald-700' : 'text-blue-700'"
+                         x-text="current.transmittalReady ? 'This record is now searchable and ready to attach in Transmittal → Smart Upload → Record Management.' : 'Make this official record available in Transmittal → Smart Upload → Record Management without re-running OCR.'"></div>
                 </div>
-                <a x-bind:href="@js(route('transmittals.smart-upload')) + '?record=' + encodeURIComponent(current.id)"
-                   class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-blue-700">
-                    Transmit to Transmittal &rarr;
-                </a>
+
+                <template x-if="current.transmittalReady">
+                    <span class="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-100 px-3 py-1.5 text-[11px] font-semibold text-emerald-800">
+                        <span aria-hidden="true">&#10003;</span> Transmitted
+                    </span>
+                </template>
+                <template x-if="! current.transmittalReady">
+                    <button type="button"
+                            x-bind:disabled="transmittingToTransmittal"
+                            x-on:click="transmitToTransmittal()"
+                            class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-60">
+                        <span x-show="! transmittingToTransmittal">Transmit to Transmittal</span>
+                        <span x-show="transmittingToTransmittal" x-cloak>Sending&hellip;</span>
+                    </button>
+                </template>
             </div>
-        </template>
-    @endif
+            <p class="mt-1.5 mb-0 text-[10px] font-medium text-red-600" x-show="transmitError" x-text="transmitError" x-cloak></p>
+        </div>
+    </template>
 
     <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-ordo-line bg-[#fafbfc] px-3 py-2.5">
         <div class="min-w-0">

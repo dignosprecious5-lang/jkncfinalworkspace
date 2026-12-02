@@ -680,6 +680,7 @@ class ModuleRecordsDirectoryService
         $authorizedCompaniesById = $this->authorizedCompanies($tenantId)->keyBy('id');
 
         $records = $this->approvedOfficialRecordsBaseQuery($user, $tenantId, $firmCompanyId)
+            ->whereHas('links', fn ($q) => $this->scopedLinks($q)->where('linked_type', 'transmittal_ready'))
             ->with([
                 'files' => static fn ($q) => $q->when(
                     $tenantId === null || $tenantId === '',

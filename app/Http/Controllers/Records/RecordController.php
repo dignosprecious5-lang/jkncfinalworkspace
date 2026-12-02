@@ -100,6 +100,9 @@ class RecordController extends Controller
             'status' => $record->status->value,
             'statusLabel' => $record->status->label(),
             'archived' => $record->status === RecordStatus::Archived,
+            'transmittalReady' => $record->links->contains(
+                static fn (RecordLink $link): bool => $link->linked_type === 'transmittal_ready'
+            ),
             'classificationLabel' => $record->classification
                 ? sprintf('%s — %s', $record->classification->code, $record->classification->name)
                 : '',
@@ -134,8 +137,10 @@ class RecordController extends Controller
             'filedBy' => $record->filedBy?->name,
             'createdAt' => $record->created_at?->format('Y-m-d H:i'),
             'updatedAt' => $record->updated_at?->format('Y-m-d H:i'),
-            'linkCount' => (int) ($record->links_count ?? $record->links->count()),
-            'links' => $record->links->map(fn (RecordLink $link): array => [
+            'linkCount' => $record->links->reject(static fn (RecordLink $link): bool => $link->linked_type === 'transmittal_ready')->count(),
+            'links' => $record->links
+                ->reject(static fn (RecordLink $link): bool => $link->linked_type === 'transmittal_ready')
+                ->map(fn (RecordLink $link): array => [
                 'id' => (string) $link->id,
                 'module' => $link->moduleLabel(),
                 'moduleSlug' => (string) $link->linked_type,
@@ -219,6 +224,31 @@ class RecordController extends Controller
                 'Record %s archived. It stays in the register and keeps its Document Reference and Record Unit.',
                 $record->document_reference,
             ));
+    }
+
+    public function markTransmittalReady(Record $record): \Illuminate\Http\JsonResponse
+    {
+        abort_if($record->status === RecordStatus::Archived, 422, 'Archived records cannot be sent to Transmittal.');
+
+        RecordLink::query()->firstOrCreate(
+            [
+                'tenant_id' => (string) $record->tenant_id,
+                'company_id' => (string) $record->company_id,
+                'record_id' => (string) $record->id,
+                'linked_type' => 'transmittal_ready',
+                'linked_id' => (string) $record->id,
+            ],
+            [
+                'link_type' => \App\Enums\LinkRelationship::Supports,
+                'linked_label' => 'Available in Transmittal Record Management',
+                'created_by' => Auth::id(),
+            ]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'transmittalReady' => true,
+        ]);
     }
 
     public function preview(Record $record): StreamedResponse
