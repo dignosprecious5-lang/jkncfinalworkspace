@@ -5,8 +5,11 @@
     $rejectionReason = $start?->rejection_reason;
     $isSoleKyc = $startKycOrganization === 'sole_proprietorship'
         || ($startKycOrganization === 'unknown' && $startKycSole->isNotEmpty() && $startKycJuridical->isEmpty());
-    $activeKycItems = $isSoleKyc ? $startKycSole : $startKycJuridical;
-    $activeKycTitle = $isSoleKyc
+    $isIndividualKyc = $startKycOrganization === 'individual';
+    $activeKycItems = ($isSoleKyc ? $startKycSole : ($isIndividualKyc ? $startKycIndividual : $startKycJuridical))
+        ->filter(fn ($item) => is_array($item) && (bool) ($item['required'] ?? false))
+        ->values();
+    $activeKycTitle = $isSoleKyc || $isIndividualKyc
         ? 'SOLE / NATURAL PERSON/INDIVIDUAL'
         : 'JURIDICAL ENTITY (Corporation / OPC / Partnership / Cooperative)';
     $startStatus = strtolower((string) ($start?->status ?? 'draft'));
@@ -100,7 +103,7 @@
                                 <div class="border-y border-slate-900 bg-[#163b7a] px-3 py-1 text-center font-['Times_New_Roman',Georgia,serif] text-[16px] font-bold text-white md:text-[18px]">Client Due Diligence (KYC) Documents</div>
                                 <div>
                                     <div class="border-b border-slate-900 bg-[#eef4ff] px-2 py-1 text-center text-[10px] font-bold uppercase">
-                                        @if ($isSoleKyc)
+                                        @if ($isSoleKyc || $isIndividualKyc)
                                             {{ $activeKycTitle }}
                                         @else
                                             JURIDICAL ENTITY <span class="normal-case italic">(Corporation / OPC / Partnership / Cooperative)</span>
@@ -228,6 +231,7 @@
                 'startChecklist' => $startChecklist,
                 'startKycOrganization' => $startKycOrganization,
                 'startKycSole' => $startKycSole,
+                'startKycIndividual' => $startKycIndividual,
                 'startKycJuridical' => $startKycJuridical,
                 'startReqs' => $startReqs,
                 'startApprovalSteps' => $startApprovalSteps,

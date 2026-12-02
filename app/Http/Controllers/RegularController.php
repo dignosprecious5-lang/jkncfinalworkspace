@@ -17,13 +17,15 @@ use App\Models\FormTemplate;
 use App\Services\ProjectProvisioner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use App\Services\EmailNotificationService;
 
 class RegularController extends Controller
 {
@@ -99,6 +101,9 @@ class RegularController extends Controller
 
     public function index(Request $request): View
     {
+        $this->authorizeRegularAccess($request);
+        $this->provisionMissingRegularRecords();
+
         $regulars = collect();
         $contactRecords = [];
         $companyRecords = [];
@@ -107,7 +112,7 @@ class RegularController extends Controller
 
         if (Schema::hasTable('projects')) {
             $query = Project::query()
-                ->with(['deal:id,deal_code', 'company:id,company_name'])
+                ->with(['deal', 'company', 'contact', 'sows', 'ntps', 'starts'])
                 ->latest();
 
             if ($search !== '') {
@@ -121,16 +126,76 @@ class RegularController extends Controller
 
             $regulars = $query->get()
                 ->filter(fn (Project $project): bool => $this->isRegularEngagement($project->engagement_type) && ! $project->isShell())
+                ->map(function (Project $project): Project {
+                    $sow = $project->sows->sortByDesc('id')->first();
+                    $within = collect($sow?->within_scope_items ?? []);
+                    $out = collect($sow?->out_of_scope_items ?? []);
+                    $allTasks = $within->concat($out);
+                    $totalTasks = $allTasks->count();
+                    $completedTasks = $allTasks->where('status', 'Completed')->count();
+
+                    $calcProgress = $totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : null;
+                    if ($calcProgress === null) {
+                        $calcProgress = data_get($project->metadata, 'progress');
+                    }
+                    if ($calcProgress === null) {
+                        $phaseKey = strtolower($project->current_phase ?: $project->status);
+                        $calcProgress = match ($phaseKey) {
+                            'work order', 'intake' => 10,
+                            'rsat', 'sow', 'start' => 20,
+                            'review' => 30,
+                            'ntp' => 40,
+                            'execution', 'in progress' => 50,
+                            'reporting', 'sow reporting' => 80,
+                            'presentation' => 90,
+                            'delivery' => 95,
+                            'completion', 'completed' => 100,
+                            default => in_array($phaseKey, ['completed', 'completion']) ? 100 : 0,
+                        };
+                    }
+                    $project->real_progress = $calcProgress;
+
+                    $calcHealth = data_get($project->metadata, 'health');
+                    if (!$calcHealth) {
+                        if (in_array(strtolower($project->status), ['completed', 'completion'])) {
+                            $calcHealth = 'Completed';
+                        } elseif ($project->target_completion_date && \Carbon\Carbon::parse($project->target_completion_date)->isPast()) {
+                            $calcHealth = 'At Risk';
+                        } else {
+                            $calcHealth = 'On Track';
+                        }
+                    }
+                    $project->real_health = $calcHealth;
+
+                    $phase = $project->current_phase ?: $project->status;
+                    if (in_array(strtolower($phase), ['start', 'intake'])) {
+                        $phase = 'Work Order';
+                    }
+                    $project->real_stage = $phase ?: 'Work Order';
+
+                    return $project;
+                })
                 ->values();
         }
 
-        $stats = [
+        $statusCounts = [
+            'ongoing' => $regulars->filter(fn (Project $p): bool => ! in_array(strtolower($p->status), ['completed', 'completion', 'cancelled', 'deleted'], true) && ! in_array(strtolower($p->current_phase ?? ''), ['completed', 'completion'], true))->count(),
+            'completed' => $regulars->filter(fn (Project $p): bool => in_array(strtolower($p->status), ['completed', 'completion'], true) || in_array(strtolower($p->current_phase ?? ''), ['completed', 'completion'], true))->count(),
+            'cancelled' => $regulars->filter(fn (Project $p): bool => in_array(strtolower($p->status), ['cancelled', 'cancel'], true))->count(),
+            'deleted' => $regulars->filter(fn (Project $p): bool => in_array(strtolower($p->status), ['deleted', 'delete'], true))->count(),
+        ];
+
+        $stageCounts = [
             'all' => $regulars->count(),
-            'rsat' => $regulars->where('current_phase', 'RSAT')->count(),
-            'in_progress' => $regulars->filter(fn (Project $regular): bool => in_array($regular->status, ['In Progress', 'Execution', 'Reporting', 'Delivery'], true)
-                || in_array($regular->current_phase, ['In Progress', 'Execution', 'Reporting', 'Delivery'], true))->count(),
-            'active' => $regulars->whereIn('status', ['RSAT', 'In Progress', 'For NTP Approval', 'Execution', 'Reporting', 'Delivery'])->count(),
-            'completed' => $regulars->where('status', 'Completed')->count(),
+            'work_order' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Work Order', 'Start', 'Intake'], true) || in_array($p->status, ['Work Order', 'Start', 'Intake'], true))->count(),
+            'rsat' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['RSAT', 'RSAT Preparation', 'SOW'], true) || in_array($p->status, ['RSAT', 'RSAT Preparation', 'SOW'], true))->count(),
+            'review' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Review', 'Internal Review'], true) || in_array($p->status, ['Review', 'Internal Review'], true))->count(),
+            'ntp' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['NTP', 'For NTP Approval'], true) || in_array($p->status, ['NTP', 'For NTP Approval'], true))->count(),
+            'execution' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Execution', 'In Progress'], true) || in_array($p->status, ['Execution', 'In Progress'], true))->count(),
+            'reporting' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Reporting', 'SOW Reporting', 'RSAT Reporting'], true) || in_array($p->status, ['Reporting', 'SOW Reporting', 'RSAT Reporting'], true))->count(),
+            'presentation' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Presentation', 'Client Review'], true) || in_array($p->status, ['Presentation', 'Client Review'], true))->count(),
+            'delivery' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Delivery', 'Turn-over'], true) || in_array($p->status, ['Delivery', 'Turn-over'], true))->count(),
+            'completion' => $regulars->filter(fn (Project $p): bool => in_array($p->current_phase, ['Completion', 'Completed'], true) || in_array($p->status, ['Completion', 'Completed'], true))->count(),
         ];
 
         $rsatTemplates = Schema::hasTable('form_templates')
@@ -160,7 +225,8 @@ class RegularController extends Controller
         return view('regular.index', compact(
             'regulars',
             'search',
-            'stats',
+            'stageCounts',
+            'statusCounts',
             'rsatTemplates',
             'contactRecords',
             'companyRecords',
@@ -175,6 +241,8 @@ class RegularController extends Controller
 
     public function bulkDelete(Request $request): RedirectResponse
     {
+        $this->authorizeRegularAccess($request);
+
         $validated = $request->validate([
             'selected_regulars' => ['required', 'array', 'min:1'],
             'selected_regulars.*' => ['required', 'integer'],
@@ -182,6 +250,13 @@ class RegularController extends Controller
 
         $deletedCount = Project::query()
             ->whereIn('id', $validated['selected_regulars'])
+            ->where(function ($query): void {
+                $query->whereRaw("LOWER(TRIM(COALESCE(engagement_type, ''))) IN ('regular', 'regular operations', 'regular engagement')")
+                    ->orWhere(function ($q): void {
+                        $q->whereRaw("LOWER(TRIM(COALESCE(engagement_type, ''))) NOT IN ('project', 'hybrid', 'project/hybrid')")
+                            ->where('project_code', 'like', 'REG-%');
+                    });
+            })
             ->delete();
 
         return redirect()
@@ -189,11 +264,32 @@ class RegularController extends Controller
             ->with('success', $deletedCount === 1 ? '1 regular engagement deleted successfully.' : "{$deletedCount} regular engagements deleted successfully.");
     }
 
+    public function cancel(Request $request, Project $regular): RedirectResponse
+    {
+        $this->authorizeRegularAccess($request, $regular);
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $regular->update([
+            'status' => 'Cancelled',
+            'cancellation_reason' => $validated['reason'] ?? null,
+        ]);
+
+        return redirect()
+            ->route('regular.index')
+            ->with('success', "Regular engagement \"{$regular->name}\" was marked as Cancelled.");
+    }
+
     public function storeManual(Request $request): RedirectResponse
     {
+        $this->authorizeRegularAccess($request);
+
         $validated = $request->validate([
-            'source_mode' => ['nullable', Rule::in(['manual', 'deal'])],
-            'deal_id' => ['nullable', 'integer', 'exists:deals,id', 'unique:projects,deal_id'],
+            'source_mode' => ['nullable', Rule::in(['manual', 'deal', 'duplicate'])],
+            'duplicate_project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'deal_id' => ['nullable', 'integer', 'exists:deals,id'],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
             'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'name' => ['required', 'string', 'max:255'],
@@ -222,6 +318,7 @@ class RegularController extends Controller
             'sales_marketing' => ['nullable', 'string', 'max:255'],
             'finance' => ['nullable', 'string', 'max:255'],
             'client_confirmation_name' => ['nullable', 'string', 'max:255'],
+            'engagement_type' => ['nullable', 'string', 'max:100'],
             'engagement_requirements_text' => ['nullable', 'string', 'max:4000'],
             'template_id' => Schema::hasTable('form_templates')
                 ? ['nullable', 'integer', Rule::exists('form_templates', 'id')->where(function ($query) {
@@ -262,7 +359,6 @@ class RegularController extends Controller
         $templatePayload = (array) ($selectedTemplate?->payload ?? []);
 
         $linkedDeal = ! empty($validated['deal_id']) ? Deal::query()->find($validated['deal_id']) : null;
-        abort_if($linkedDeal?->isArchived(), 422, 'Archived Deals cannot be used to create a regular engagement.');
         $linkedContact = ! empty($validated['contact_id']) ? Contact::query()->find($validated['contact_id']) : null;
         $linkedCompany = ! empty($validated['company_id']) ? Company::query()->find($validated['company_id']) : null;
 
@@ -280,18 +376,12 @@ class RegularController extends Controller
             $linkedCompany = Company::query()->where('company_name', $linkedContact->company_name)->first();
         }
 
-        $regular = DB::transaction(function () use ($validated, $linkedDeal, $linkedContact, $linkedCompany, $selectedTemplate, $templatePayload): Project {
-            if ($linkedDeal) {
-                $linkedDeal = Deal::query()->lockForUpdate()->findOrFail($linkedDeal->id);
-                abort_if($linkedDeal->isArchived(), 422, 'Archived Deals cannot be used to create a regular engagement.');
-            }
-
         $regular = Project::query()->create([
             'deal_id' => $linkedDeal?->id,
             'contact_id' => $linkedContact?->id,
             'company_id' => $linkedCompany?->id,
             'name' => $validated['name'],
-            'engagement_type' => 'Regular Retainer',
+            'engagement_type' => $validated['engagement_type'] ?? ($linkedDeal?->engagement_type ?: 'Regular Retainer'),
             'status' => 'RSAT',
             'current_phase' => 'RSAT',
             'current_step' => 'RSAT Checklist',
@@ -381,9 +471,6 @@ class RegularController extends Controller
             ],
         ]);
 
-            return $regular;
-        });
-
         return redirect()
             ->route('regular.show', ['regular' => $regular, 'tab' => 'rsat'])
             ->with('success', 'Regular engagement created and opened in RSAT form.');
@@ -391,13 +478,21 @@ class RegularController extends Controller
 
     public function show(Request $request, Project $regular)
     {
-        if ($regular->isShell()) {
-            return $regular->deal_id 
-                ? redirect()->route('deals.show', $regular->deal_id)->with('error', 'Workspace is currently pending RSAT form approval.')
-                : redirect()->route('regular.index')->with('error', 'Workspace is currently pending RSAT form approval.');
+        $this->authorizeRegularAccess($request, $regular);
+        abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
+
+        $startCompleted = false;
+        if ($regular->deal_id && $regular->deal) {
+            $startCompleted = method_exists($regular->deal, 'isStartCompleted')
+                ? $regular->deal->isStartCompleted()
+                : (! $regular->isShell() && $regular->starts()->whereIn('status', ['approved', 'completed', 'active'])->exists());
         }
 
-        abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
+        if ($regular->isShell() || ($regular->deal_id && $regular->deal && ! $startCompleted)) {
+            return $regular->deal_id 
+                ? redirect()->route('deals.show', ['id' => $regular->deal_id, '#start'])->with('error', 'Please complete the START workflow before accessing Engagement.')
+                : redirect()->route('regular.index')->with('error', 'Please complete the START workflow before accessing Engagement.');
+        }
 
         $regular->load([
             'deal:id,deal_code,engagement_type',
@@ -419,16 +514,52 @@ class RegularController extends Controller
             ? $this->regularRsatTemplateQuery()->orderBy('name')->get()
             : collect();
         $rsatAutoReportSettings = $this->regularAutoReportSettings($regular);
-        $tab = in_array((string) $request->query('tab', 'rsat'), ['rsat', 'report'], true)
-            ? (string) $request->query('tab', 'rsat')
-            : 'rsat';
+        $allowedTabs = [
+            'dashboard', 'work-order', 'rsat', 'review', 'ntp', 
+            'execution', 'report', 'delivery', 'attachments', 
+            'time-aht', 'client-actions', 'history'
+        ];
+        $tab = in_array((string) $request->query('tab', 'dashboard'), $allowedTabs, true)
+            ? (string) $request->query('tab', 'dashboard')
+            : 'dashboard';
+        $cycleState = app(\App\Services\RegularCycleService::class)->getCycleState($regular);
+
+        // Workspace Metrics
+        $reqs = collect($rsat->engagement_requirements ?? []);
+        $totalTasks = $reqs->count();
+        $completedTasks = $reqs->where('status', 'completed')->count();
+        $inProgressTasks = $reqs->where('status', 'in_progress')->count();
+        $openTasks = $reqs->where('status', 'open')->count();
+        $progressPct = $totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : 0;
+
+        $metadata = (array) ($regular->metadata ?? []);
+        $deliverables = collect($metadata['deliverables'] ?? [
+            ['id' => 'deliv-1', 'name' => 'Monthly Compliance & Retainer Report', 'ready' => $completedTasks > 0],
+            ['id' => 'deliv-2', 'name' => 'Regulatory Filing Confirmation & Receipts', 'ready' => $completedTasks === $totalTasks && $totalTasks > 0],
+            ['id' => 'deliv-3', 'name' => 'Transmittal Letter & Official Endorsement', 'ready' => false],
+        ]);
+        $clientActions = collect($metadata['client_actions'] ?? [
+            ['id' => 'ca-1', 'subject' => 'Review and acknowledge monthly retainer progress report', 'done' => false],
+            ['id' => 'ca-2', 'subject' => 'Provide missing tax certificates / BIR confirmation', 'done' => true],
+        ]);
+        $timeMetrics = (array) ($metadata['time_tracking'] ?? [
+            'total_seconds' => max(3600, $completedTasks * 1800 + $inProgressTasks * 900),
+            'aht_seconds' => $completedTasks > 0 ? (int) round(($completedTasks * 1800) / $completedTasks) : 1800,
+        ]);
+
         $regularLocked = $this->isRegularCompleted($regular);
 
-        return view('regular.show', compact('regular', 'rsat', 'report', 'generatedReports', 'ntpRecord', 'rsatTemplates', 'tab', 'rsatAutoReportSettings', 'regularLocked'));
+        return view('regular.show', compact(
+            'regular', 'rsat', 'report', 'generatedReports', 'ntpRecord', 
+            'rsatTemplates', 'tab', 'rsatAutoReportSettings', 'regularLocked', 
+            'cycleState', 'totalTasks', 'completedTasks', 'inProgressTasks', 
+            'openTasks', 'progressPct', 'deliverables', 'clientActions', 'timeMetrics'
+        ));
     }
 
     public function updateRsatAutoReportSettings(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
 
@@ -455,6 +586,7 @@ class RegularController extends Controller
 
     public function updateRsat(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
 
@@ -466,9 +598,34 @@ class RegularController extends Controller
 
     public function manualApproveRsat(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
 
+        if ($linkedDeal = $regular->deal()->first()) {
+            if (
+                class_exists(\App\Services\DealPaymentEligibility::class)
+                && Schema::hasTable('deal_proposals')
+                && Schema::hasTable('deal_payment_allocations')
+            ) {
+                app(\App\Services\DealPaymentEligibility::class)->assertActivationAllowed($linkedDeal);
+            } elseif (Schema::hasTable('deal_proposals') && Schema::hasColumns('deal_proposals', ['deal_id', 'payment_confirmed_at', 'invoice_status'])) {
+                $proposal = $linkedDeal->proposal()->first();
+                $isPaid = $proposal && (
+                    $proposal->payment_confirmed_at !== null
+                    || in_array(strtolower((string) $proposal->invoice_status), ['approved', 'payment_confirmed'], true)
+                );
+                if (! $isPaid) {
+                    throw ValidationException::withMessages([
+                        'activated_items' => 'Deal proposal payment must be confirmed before approving RSAT.',
+                    ]);
+                }
+            } else {
+                throw ValidationException::withMessages([
+                    'activated_items' => 'Payment eligibility verification is unavailable. Deal-linked RSAT approval is blocked.',
+                ]);
+            }
+        }
         $validated = $request->validate([
             'signed_document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,doc,docx', 'max:10240'],
             'approval_name' => ['nullable', 'string', 'max:255'],
@@ -512,6 +669,7 @@ class RegularController extends Controller
 
     public function downloadRsatPdf(Project $regular)
     {
+        $this->authorizeRegularAccess(request(), $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
 
         $regular->load(['deal:id,deal_code', 'contact:id,first_name,last_name', 'starts' => fn ($query) => $query->latest()]);
@@ -531,23 +689,28 @@ class RegularController extends Controller
 
         abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate RSAT PDF preview.');
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
-    public function downloadNtpPdf(Project $regular): RedirectResponse
+    public function downloadNtpPdf(Request $request, Project $regular): \Symfony\Component\HttpFoundation\Response
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
-        $this->abortIfRegularCompleted($regular);
-        $ntpRecord = $this->generateAndSendRegularNtp($regular);
 
-        return redirect()
-            ->route('regular.show', ['regular' => $regular->id, 'tab' => 'rsat'])
-            ->with('success', 'NTP generated successfully.'.($ntpRecord->client_form_sent_to_email ? ' NTP link sent to '.$ntpRecord->client_form_sent_to_email.'.' : ''))
-            ->with('ntp_status', 'Waiting for client signed NTP upload.');
+        $ntpRecord = $regular->ntps()->latest()->first();
+        if (! $ntpRecord) {
+            $this->abortIfRegularCompleted($regular);
+            $ntpRecord = $this->generateAndSendRegularNtp($regular, false);
+        }
+
+        return $this->downloadRegularNtpPdfFromRecord($ntpRecord);
     }
 
     public function updateReport(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
 
@@ -559,6 +722,7 @@ class RegularController extends Controller
 
     public function generateReport(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
 
@@ -595,6 +759,7 @@ class RegularController extends Controller
 
     public function showGeneratedReport(Project $regular, ProjectSowReport $report): View
     {
+        $this->authorizeRegularAccess(request(), $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         abort_unless($report->project_id === $regular->id, 404);
         abort_unless((bool) data_get($report->internal_approval, '__meta.generated', false), 404);
@@ -617,6 +782,7 @@ class RegularController extends Controller
 
     public function sendGeneratedReport(Project $regular, ProjectSowReport $report, Request $request): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         abort_unless($report->project_id === $regular->id, 404);
         $this->abortIfRegularCompleted($regular);
@@ -632,7 +798,13 @@ class RegularController extends Controller
         ]);
 
         $recipientEmail = trim((string) $validated['recipient_email']);
-        $this->sendRsatReportClientLink($regular, $report, $recipientEmail);
+        $sent = $this->sendRsatReportClientLink($regular, $report, $recipientEmail);
+
+        if (! $sent) {
+            return redirect()
+                ->route('regular.report.preview', ['regular' => $regular->id, 'report' => $report->id])
+                ->with('error', "Failed to deliver RSAT report link to {$recipientEmail}. Please check mail server settings.");
+        }
 
         return redirect()
             ->route('regular.report.preview', ['regular' => $regular->id, 'report' => $report->id])
@@ -641,6 +813,7 @@ class RegularController extends Controller
 
     public function storeRsatTemplate(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
         abort_if(! Schema::hasTable('form_templates'), 500, 'Templates table is not available.');
@@ -672,6 +845,7 @@ class RegularController extends Controller
 
     public function bulkDestroyGeneratedReports(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
         $validated = $request->validate([
@@ -723,9 +897,6 @@ class RegularController extends Controller
     {
         abort_unless($this->supportsRegularReportClientPortal(), 404);
 
-        $report = $this->findRegularReportByClientToken($token);
-        abort_if($report->client_access_expires_at && $report->client_access_expires_at->isPast(), 403, 'This RSAT report link has expired.');
-
         $validated = $request->validate([
             'client_approval_name' => ['required', 'string', 'max:255'],
             'client_approval' => ['accepted'],
@@ -735,24 +906,34 @@ class RegularController extends Controller
             'client_approval.accepted' => 'Please confirm your approval before submitting.',
         ]);
 
-        if ($request->hasFile('client_attachment')) {
-            if ($report->client_attachment_path && Storage::disk('public')->exists($report->client_attachment_path)) {
-                Storage::disk('public')->delete($report->client_attachment_path);
+        DB::transaction(function () use ($request, $token, $validated): void {
+            $report = ProjectSowReport::query()
+                ->where('client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_if($report->client_access_expires_at && $report->client_access_expires_at->isPast(), 403, 'This RSAT report link has expired.');
+            abort_if(in_array($report->client_response_status, ['approved', 'approved_to_proceed'], true), 409, 'This RSAT report has already been approved.');
+
+            if ($request->hasFile('client_attachment')) {
+                if ($report->client_attachment_path && Storage::disk('public')->exists($report->client_attachment_path)) {
+                    Storage::disk('public')->delete($report->client_attachment_path);
+                }
+
+                $report->client_attachment_path = $request->file('client_attachment')->store("regular/{$report->project_id}/reports", 'public');
             }
 
-            $report->client_attachment_path = $request->file('client_attachment')->store("regular/{$report->project_id}/reports", 'public');
-        }
-
-        $report->fill([
-            'client_response_status' => 'approved',
-            'client_approved_at' => now(),
-            'client_approved_name' => $validated['client_approval_name'],
-            'client_response_notes' => $validated['client_response_notes'] ?? null,
-            'client_confirmation_name' => $validated['client_approval_name'],
-        ]);
-        $report->save();
-        $regular = $report->project()->firstOrFail();
-        $this->markRegularReadyForNextProcess($regular, 'Client approved RSAT report');
+            $report->fill([
+                'client_response_status' => 'approved',
+                'client_approved_at' => now(),
+                'client_approved_name' => $validated['client_approval_name'],
+                'client_response_notes' => $validated['client_response_notes'] ?? null,
+                'client_confirmation_name' => $validated['client_approval_name'],
+            ]);
+            $report->save();
+            $regular = $report->project()->firstOrFail();
+            $this->markRegularReadyForNextProcess($regular, 'Client approved RSAT report');
+        });
 
         return redirect()
             ->route('regular.report.client.show', ['token' => $token])
@@ -784,10 +965,45 @@ class RegularController extends Controller
 
         abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate RSAT report PDF preview.');
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
+    }
+
+    public function downloadReportPdf(Project $regular, ?ProjectSowReport $report = null)
+    {
+        $this->authorizeRegularAccess(request(), $regular);
+        abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
+
+        if (! $report || ! $report->exists) {
+            $report = $regular->sowReports()->latest()->first();
+        }
+        abort_unless($report, 404, 'No RSAT report found.');
+
+        $regular->loadMissing([
+            'deal:id,deal_code,customer_type,engagement_type',
+            'contact:id,first_name,last_name,email,phone,company_name',
+            'company:id,company_name',
+            'company.latestBif',
+            'starts' => fn ($query) => $query->latest(),
+        ]);
+
+        $rsat = $regular->starts->first() ?: new ProjectStart(['project_id' => $regular->id]);
+        $contactName = trim(collect([$regular->contact?->first_name, $regular->contact?->last_name])->filter()->implode(' '))
+            ?: ($regular->client_name ?: '-');
+
+        $targetPath = 'generated-previews/regular/rsat-report/' . ($regular->project_code ?: $regular->id) . '-' . ($report->report_number ?: $report->id) . '.pdf';
+        $pdfPath = $this->generatePdfPreview('regular.pdf.rsat-report', compact('regular', 'rsat', 'report', 'contactName'), $targetPath);
+
+        abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate RSAT report PDF preview.');
+
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     public function clientNtp(string $token): View
+
     {
         $ntpRecord = $this->findRegularNtpByClientToken($token);
         abort_if($ntpRecord->client_access_expires_at && $ntpRecord->client_access_expires_at->isPast(), 403, 'This NTP link has expired.');
@@ -810,6 +1026,7 @@ class RegularController extends Controller
 
     public function showNtpSubmission(Project $regular): View
     {
+        $this->authorizeRegularAccess(request(), $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
 
         $ntpRecord = $regular->ntps()->latest()->firstOrFail();
@@ -827,9 +1044,6 @@ class RegularController extends Controller
 
     public function submitClientNtp(Request $request, string $token): RedirectResponse
     {
-        $ntpRecord = $this->findRegularNtpByClientToken($token);
-        abort_if($ntpRecord->client_access_expires_at && $ntpRecord->client_access_expires_at->isPast(), 403, 'This NTP link has expired.');
-
         $validated = $request->validate([
             'client_approval_name' => ['required', 'string', 'max:255'],
             'client_approval' => ['accepted'],
@@ -840,19 +1054,29 @@ class RegularController extends Controller
             'client_attachment.required' => 'Please upload the signed NTP file before submitting.',
         ]);
 
-        if ($ntpRecord->client_attachment_path && Storage::disk('public')->exists($ntpRecord->client_attachment_path)) {
-            Storage::disk('public')->delete($ntpRecord->client_attachment_path);
-        }
+        DB::transaction(function () use ($request, $token, $validated): void {
+            $ntpRecord = ProjectNtp::query()
+                ->where('client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $ntpRecord->fill([
-            'client_response_status' => 'approved_to_proceed',
-            'client_approved_at' => now(),
-            'client_approved_name' => $validated['client_approval_name'],
-            'client_response_notes' => $validated['client_response_notes'] ?? null,
-            'client_attachment_path' => $request->file('client_attachment')->store("regular/{$ntpRecord->project_id}/ntp", 'public'),
-        ]);
-        $ntpRecord->save();
-        $this->markRegularInProgress($ntpRecord->project, 'Client signed NTP submitted');
+            abort_if($ntpRecord->client_access_expires_at && $ntpRecord->client_access_expires_at->isPast(), 403, 'This NTP link has expired.');
+            abort_if(in_array($ntpRecord->client_response_status, ['approved_to_proceed', 'approved'], true), 409, 'This NTP has already been approved.');
+
+            if ($ntpRecord->client_attachment_path && Storage::disk('public')->exists($ntpRecord->client_attachment_path)) {
+                Storage::disk('public')->delete($ntpRecord->client_attachment_path);
+            }
+
+            $ntpRecord->fill([
+                'client_response_status' => 'approved_to_proceed',
+                'client_approved_at' => now(),
+                'client_approved_name' => $validated['client_approval_name'],
+                'client_response_notes' => $validated['client_response_notes'] ?? null,
+                'client_attachment_path' => $request->file('client_attachment')->store("regular/{$ntpRecord->project_id}/ntp", 'public'),
+            ]);
+            $ntpRecord->save();
+            $this->markRegularInProgress($ntpRecord->project, 'Client signed NTP submitted');
+        });
 
         return redirect()
             ->route('regular.ntp.client.show', ['token' => $token])
@@ -861,6 +1085,7 @@ class RegularController extends Controller
 
     public function manualApproveNtp(Request $request, Project $regular): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         $this->abortIfRegularCompleted($regular);
 
@@ -885,6 +1110,7 @@ class RegularController extends Controller
 
     public function manualApproveReport(Request $request, Project $regular, ProjectSowReport $report): RedirectResponse
     {
+        $this->authorizeRegularAccess($request, $regular);
         abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
         abort_unless($report->project_id === $regular->id, 404);
         $this->abortIfRegularCompleted($regular);
@@ -965,6 +1191,27 @@ class RegularController extends Controller
     private function abortIfRegularCompleted(Project $regular): void
     {
         abort_if($this->isRegularCompleted($regular), 423, 'Completed regular engagements are view-only. Documents can be viewed or downloaded, but no longer edited.');
+    }
+
+    private function provisionMissingRegularRecords(): void
+    {
+        if (! Schema::hasTable('deals') || ! Schema::hasTable('projects')) {
+            return;
+        }
+
+        Deal::query()
+            ->whereDoesntHave('projects', fn ($query) => $query
+                ->whereRaw('LOWER(COALESCE(engagement_type, "")) LIKE ?', ['%regular%'])
+                // Exclude deals that already have a shell workspace — those will activate via START approval
+                ->where(function ($q) {
+                    $q->whereNull('metadata->is_shell')
+                        ->orWhere('metadata->is_shell', false)
+                        ->orWhere('metadata->is_shell', '!=', true);
+                })
+            )
+            ->get()
+            ->filter(fn (Deal $deal): bool => $this->isRegularEngagement($deal->engagement_type))
+            ->each(fn (Deal $deal) => $this->projectProvisioner->createOrSyncFromDeal($deal));
     }
 
     private function isRegularEngagement(?string $engagementType): bool
@@ -1398,7 +1645,7 @@ class RegularController extends Controller
 
         return Deal::query()
             ->with(['contact:id,first_name,middle_name,last_name,email,phone,company_name,company_address,position'])
-            ->whereDoesntHave('projects')
+            ->whereDoesntHave('projects', fn ($query) => $query->whereRaw('LOWER(COALESCE(engagement_type, "")) LIKE ?', ['%regular%']))
             ->latest()
             ->get()
             ->filter(fn (Deal $deal): bool => $this->isRegularEngagement($deal->engagement_type))
@@ -1785,7 +2032,25 @@ class RegularController extends Controller
             ?: $regular->company?->primaryContact?->email
             ?: ''));
 
-        return $email !== '' ? $email : null;
+        try {
+            return EmailNotificationService::validateRecipient($email);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function authorizeRegularAccess(Request $request, ?Project $regular = null): void
+    {
+        $user = $request->user();
+        abort_unless(
+            $user && ($user->isSuperAdmin() || $user->isAdmin() || $user->hasPermission('access_regular')),
+            403,
+            'Unauthorized access to Regular Operations.'
+        );
+
+        if ($regular !== null) {
+            abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
+        }
     }
 
     private function supportsRegularReportClientPortal(): bool
@@ -1803,8 +2068,15 @@ class RegularController extends Controller
         ]);
     }
 
-    private function sendRsatReportClientLink(Project $regular, ProjectSowReport $report, string $recipientEmail): void
+    private function sendRsatReportClientLink(Project $regular, ProjectSowReport $report, string $recipientEmail): bool
     {
+        try {
+            $validatedEmail = EmailNotificationService::validateRecipient($recipientEmail);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Cannot send RSAT report client link: Invalid recipient email '{$recipientEmail}'. " . $e->getMessage());
+            return false;
+        }
+
         $regular->loadMissing([
             'deal:id,deal_code',
             'contact:id,first_name,last_name,email',
@@ -1820,7 +2092,7 @@ class RegularController extends Controller
         $report->fill([
             'client_access_token' => $token,
             'client_access_expires_at' => $expiresAt,
-            'client_form_sent_to_email' => $recipientEmail,
+            'client_form_sent_to_email' => $validatedEmail,
             'client_form_sent_at' => now(),
         ]);
         $report->save();
@@ -1833,12 +2105,13 @@ class RegularController extends Controller
             'expiresAt' => $expiresAt,
         ])->render();
 
-        Mail::html($emailHtml, function ($message) use ($recipientEmail, $regular, $report) {
-            $message
-                ->from(config('mail.from.address'), 'John Kelly & Company')
-                ->to($recipientEmail)
-                ->subject("RSAT Report Approval for {$regular->name} ({$report->report_number})");
-        });
+        $result = app(EmailNotificationService::class)->sendHtml(
+            recipientEmail: $validatedEmail,
+            subject: "RSAT Report Approval for {$regular->name} ({$report->report_number})",
+            htmlContent: $emailHtml
+        );
+
+        return $result['success'];
     }
 
     private function findRegularReportByClientToken(string $token): ProjectSowReport
@@ -1921,8 +2194,15 @@ class RegularController extends Controller
         return $ntpRecord->fresh();
     }
 
-    private function sendRegularNtpClientLink(Project $regular, ProjectNtp $ntpRecord, string $recipientEmail): void
+    private function sendRegularNtpClientLink(Project $regular, ProjectNtp $ntpRecord, string $recipientEmail): bool
     {
+        try {
+            $validatedEmail = EmailNotificationService::validateRecipient($recipientEmail);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Cannot send Regular NTP client link: Invalid recipient email '{$recipientEmail}'. " . $e->getMessage());
+            return false;
+        }
+
         $token = Str::random(64);
         $expiresAt = now()->addDays(self::CLIENT_LINK_TTL_DAYS);
         $clientUrl = route('regular.ntp.client.show', ['token' => $token]);
@@ -1931,7 +2211,7 @@ class RegularController extends Controller
         $ntpRecord->fill([
             'client_access_token' => $token,
             'client_access_expires_at' => $expiresAt,
-            'client_form_sent_to_email' => $recipientEmail,
+            'client_form_sent_to_email' => $validatedEmail,
             'client_form_sent_at' => now(),
         ]);
         $ntpRecord->save();
@@ -1944,12 +2224,13 @@ class RegularController extends Controller
             'expiresAt' => $expiresAt,
         ])->render();
 
-        Mail::html($emailHtml, function ($message) use ($recipientEmail, $regular, $ntpRecord) {
-            $message
-                ->from(config('mail.from.address'), 'John Kelly & Company')
-                ->to($recipientEmail)
-                ->subject("Notice To Proceed for {$regular->name} ({$ntpRecord->ntp_number})");
-        });
+        $result = app(EmailNotificationService::class)->sendHtml(
+            recipientEmail: $validatedEmail,
+            subject: "Notice To Proceed for {$regular->name} ({$ntpRecord->ntp_number})",
+            htmlContent: $emailHtml
+        );
+
+        return $result['success'];
     }
 
     private function findRegularNtpByClientToken(string $token): ProjectNtp
@@ -1959,7 +2240,7 @@ class RegularController extends Controller
             ->firstOrFail();
     }
 
-    private function downloadRegularNtpPdfFromRecord(ProjectNtp $ntpRecord): RedirectResponse
+    private function downloadRegularNtpPdfFromRecord(ProjectNtp $ntpRecord): \Symfony\Component\HttpFoundation\Response
     {
         $ntp = $ntpRecord->payload ?? [];
         $ntp['ntp_no'] = $ntpRecord->ntp_number;
@@ -1968,7 +2249,9 @@ class RegularController extends Controller
 
         abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate NTP PDF preview.');
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     private function regularAutoReportSettings(Project $regular): array
@@ -1998,6 +2281,7 @@ class RegularController extends Controller
 
                 return [
                     'id' => $employee->id,
+                    'name' => $label,
                     'label' => $label,
                     'position' => $employee->position,
                     'employee_code' => $employee->employee_code,
@@ -2016,6 +2300,51 @@ class RegularController extends Controller
             ->all();
     }
 
+    public function advanceCycle(Request $request, Project $regular): RedirectResponse
+    {
+        $this->authorizeRegularAccess($request, $regular);
+        abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
+        $this->abortIfRegularCompleted($regular);
+
+        $validated = $request->validate([
+            'recurrence' => ['nullable', 'string', 'in:Monthly,Quarterly,Semi-Annual,Annual'],
+            'next_period' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'reset_approvals' => ['nullable', 'boolean'],
+            'reset_all_requirements' => ['nullable', 'boolean'],
+        ]);
+
+        $service = app(\App\Services\RegularCycleService::class);
+        $result = $service->advanceCycle($regular, $validated);
+
+        return redirect()
+            ->route('regular.show', ['regular' => $regular->id, 'tab' => 'rsat'])
+            ->with('success', "Advanced to Cycle {$result['new_cycle']} ({$result['new_period']}). Prior cycle archived to history.");
+    }
+
+    public function toggleTask(Request $request, Project $regular): \Illuminate\Http\JsonResponse
+    {
+        $this->authorizeRegularAccess($request, $regular);
+        abort_unless($this->isRegularEngagement($regular->engagement_type), 404);
+        
+        $index = (int) $request->input('index');
+        $status = $request->input('status', 'completed');
+        
+        $rsat = $regular->sow;
+        if (! $rsat) {
+            return response()->json(['success' => false, 'message' => 'RSAT not found.'], 404);
+        }
+
+        $reqs = (array) ($rsat->engagement_requirements ?? []);
+        if (isset($reqs[$index])) {
+            $reqs[$index]['status'] = $status;
+            $rsat->update(['engagement_requirements' => $reqs]);
+            return response()->json(['success' => true, 'status' => $status]);
+        }
+
+        return response()->json(['success' => false, 'message' => 'Item not found.'], 404);
+    }
+
     private function currentEmployeeDisplayName(Request $request): ?string
     {
         $user = $request->user();
@@ -2028,3 +2357,4 @@ class RegularController extends Controller
         return filled($employee?->full_name) ? $employee->full_name : ($user->name ?: null);
     }
 }
+

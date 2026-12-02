@@ -99,13 +99,13 @@
             <table class="matrix">
                 <thead>
                     <tr>
-                        <th style="width: 8%;">Item #</th>
-                        <th style="width: 20%;">Service</th>
-                        <th style="width: 28%;">Activity / Output</th>
-                        <th style="width: 18%;">Frequency</th>
-                        <th style="width: 16%;">Reminder Lead Time</th>
-                        <th style="width: 10%;">Deadline</th>
-                        <th style="width: 10%;">Status</th>
+                        <th style="width: 6%;">Item #</th>
+                        <th style="width: 18%;">Service</th>
+                        <th style="width: 26%;">Activity / Output</th>
+                        <th style="width: 14%;">Frequency</th>
+                        <th style="width: 14%;">Reminder Lead Time</th>
+                        <th style="width: 11%;">Deadline</th>
+                        <th style="width: 11%;">Status</th>
                     </tr>
                 </thead>
                 <tbody>

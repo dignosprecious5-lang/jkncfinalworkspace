@@ -90,10 +90,30 @@
             font-size: 5.7pt;
             line-height: 1.25;
             font-family: Arial, Helvetica, sans-serif;
+        @media print {
+            .no-print { display: none !important; }
         }
     </style>
 </head>
 <body>
+    @if(isset($project))
+    <div class="no-print" style="margin-bottom: 16px; padding: 12px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+        <div style="font-family: Arial, sans-serif; font-size: 13px; font-weight: 600; color: #1e293b;">
+            Certificate of Completion — {{ $project->project_code ?: 'Project' }}
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button type="button" onclick="window.history.back()" style="padding: 6px 14px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; color: #334155;">
+                Back
+            </button>
+            <button type="button" onclick="window.print()" style="padding: 6px 14px; background: #2563eb; border: 1px solid #2563eb; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; color: #ffffff;">
+                Print
+            </button>
+            <a href="{{ route('project.coc.download', $project->id) }}" style="padding: 6px 14px; background: #0f172a; border: 1px solid #0f172a; border-radius: 6px; font-size: 12px; font-weight: 600; text-decoration: none; color: #ffffff; display: inline-block;">
+                Download PDF
+            </a>
+        </div>
+    </div>
+    @endif
     <div class="doc">
         <div class="title">{{ $coc['title'] ?? 'CERTIFICATE OF COMPLETION' }}</div>
         <div class="code">{{ $coc['form_code'] ?? '' }}</div>
@@ -120,7 +140,7 @@
                 <td>Target Completion Date: <span class="value">{{ $coc['target_completion_date'] ?? '-' }}</span></td>
             </tr>
             <tr>
-                <td>Approved Start Date: <span class="value">{{ $coc['approved_start_date'] ?? '-' }}</span></td>
+                <td>Actual Start Date: <span class="value">{{ $coc['actual_start_date'] ?? $coc['approved_start_date'] ?? '-' }}</span></td>
                 <td>Actual Completion Date: <span class="value">{{ $coc['actual_completion_date'] ?? '-' }}</span></td>
             </tr>
         </table>
