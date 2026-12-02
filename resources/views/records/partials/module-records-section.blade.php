@@ -278,7 +278,7 @@
         aria-modal="true"
         aria-label="Document Preview and Record Details"
     >
-        <div class="grid h-full w-full min-h-0 grid-cols-1 overflow-hidden bg-white lg:grid-cols-[minmax(0,1.4fr)_minmax(340px,460px)]">
+        <div class="grid h-full w-full min-h-0 grid-cols-1 overflow-hidden bg-white lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 
             {{-- LEFT PANE: FULL PAGE DOCUMENT PREVIEW --}}
             <section class="flex min-h-[320px] min-w-0 flex-col bg-[#eef2f6] lg:min-h-0">
