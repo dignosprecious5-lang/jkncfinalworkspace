@@ -187,7 +187,11 @@ class ModuleRecordsDirectoryService
 
         $paginator = $baseQuery
             ->with([
-                'files' => static fn ($q) => $q->where('tenant_id', $tenantId)
+                'files' => static fn ($q) => $q->when(
+                    $tenantId === null || $tenantId === '',
+                    static fn ($inner) => $inner->where(static fn ($t) => $t->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                    static fn ($inner) => $inner->where('tenant_id', $tenantId),
+                )
                     ->where('company_id', $firmCompanyId)->currentMasterFirst()
                     ->select(['id', 'record_id', 'original_name', 'file_role', 'mime_type', 'extension', 'size_bytes']),
                 'links' => fn ($q) => $this->loadDirectoryLinks($q->getQuery(), $module),
@@ -235,14 +239,24 @@ class ModuleRecordsDirectoryService
 
     private function schemeOptions(?string $tenantId, string $companyId): Collection
     {
+        $scopeTenant = static function ($query) use ($tenantId): void {
+            if ($tenantId === null || $tenantId === '') {
+                $query->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', ''));
+            } else {
+                $query->where('tenant_id', $tenantId);
+            }
+        };
+
         $indexes = DB::table('record_indexes')
             ->select('id', 'code', 'name', 'record_classification_id')
-            ->where(['tenant_id' => $tenantId, 'company_id' => $companyId, 'is_active' => true]);
+            ->tap($scopeTenant)
+            ->where(['company_id' => $companyId, 'is_active' => true]);
 
         return DB::table('record_classifications')
             ->select('id', 'code', 'name')
             ->selectRaw('NULL AS record_classification_id')
-            ->where(['tenant_id' => $tenantId, 'company_id' => $companyId, 'is_active' => true])
+            ->tap($scopeTenant)
+            ->where(['company_id' => $companyId, 'is_active' => true])
             ->unionAll($indexes)
             ->orderBy('code')
             ->get()
