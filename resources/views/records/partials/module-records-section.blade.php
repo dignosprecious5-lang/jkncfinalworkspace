@@ -269,25 +269,32 @@
         @endif
     </div>
 
-    {{-- SPLIT-SCREEN DOCUMENT PREVIEW + RECORD DETAILS WORKSPACE (Stays in current module — zero redirect to /records) --}}
+    {{-- FULL-SCREEN SPLIT DOCUMENT PREVIEW + RECORD DETAILS WORKSPACE (Stays in current module — zero redirect to /records) --}}
     <div
         x-show="(previewOpen || detailsOpen) && activeRecord"
         x-cloak
-        class="fixed inset-0 z-50 bg-slate-900/45 p-2.5 sm:p-4"
-        @click.self="closeModals()"
+        class="fixed inset-0 z-50 bg-white"
         role="dialog"
         aria-modal="true"
         aria-label="Document Preview and Record Details"
     >
-        <div class="mx-auto grid h-full w-full max-w-[1440px] min-h-0 grid-cols-1 overflow-hidden rounded-[14px] bg-white shadow-2xl lg:grid-cols-[minmax(0,1.4fr)_minmax(340px,460px)]"
-             @click.stop>
+        <div class="grid h-full w-full min-h-0 grid-cols-1 overflow-hidden bg-white lg:grid-cols-[minmax(0,1.4fr)_minmax(340px,460px)]">
 
             {{-- LEFT PANE: FULL PAGE DOCUMENT PREVIEW --}}
             <section class="flex min-h-[320px] min-w-0 flex-col bg-[#eef2f6] lg:min-h-0">
                 <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-white px-5 py-3.5">
-                    <div class="min-w-0">
-                        <h3 class="m-0 text-sm font-bold text-gray-900">Document Preview</h3>
-                        <p class="mt-0.5 mb-0 truncate text-xs text-gray-500" x-text="currentFile()?.name || 'No stored document attached'"></p>
+                    <div class="flex min-w-0 items-center gap-3">
+                        <button
+                            type="button"
+                            @click="closeModals()"
+                            class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                            &larr; Back
+                        </button>
+                        <div class="min-w-0">
+                            <h3 class="m-0 text-sm font-bold text-gray-900">Document Preview</h3>
+                            <p class="mt-0.5 mb-0 truncate text-xs text-gray-500" x-text="currentFile()?.name || 'No stored document attached'"></p>
+                        </div>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
                         <a
