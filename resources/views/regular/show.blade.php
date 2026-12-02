@@ -1393,7 +1393,7 @@
                 <!-- TOP REPORT HEADER -->
                 <div class="rsat-top-header mb-4">
                     <div>
-                        <div class="rsat-brand">John Kelly<br>&amp; Company</div>
+                        <div class="rsat-brand"><img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;"></div>
                     </div>
                     <div class="rsat-doc-type-right">
                         <h1>RSAT REPORT</h1>

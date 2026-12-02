@@ -402,8 +402,7 @@
                 <div class="ntp-page-card">
                     <div class="ntp-paper-head">
                         <div class="ntp-paper-brand">
-                            John Kelly
-                            <small>&amp; Company</small>
+                            <img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;">
                         </div>
                         <div class="ntp-title-box">
                             <h1>NOTICE TO PROCEED</h1>
@@ -538,8 +537,7 @@
                 <div class="ntp-page-card">
                     <div class="ntp-paper-head">
                         <div class="ntp-paper-brand">
-                            John Kelly
-                            <small>&amp; Company</small>
+                            <img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;">
                         </div>
                         <div class="ntp-title-box">
                             <h1>RSAT</h1>
@@ -618,8 +616,7 @@
                 <div class="ntp-page-card">
                     <div class="ntp-paper-head">
                         <div class="ntp-paper-brand">
-                            John Kelly
-                            <small>&amp; Company</small>
+                            <img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;">
                         </div>
                         <div class="ntp-title-box">
                             <h1>RSAT</h1>
