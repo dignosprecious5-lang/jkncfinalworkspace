@@ -105,10 +105,41 @@ h2 { margin-bottom: 5px; font-size: 14px; letter-spacing: -.15px; font-weight: 6
 .empty-state p { margin-bottom: 14px; font-size: 10px; color: #89958e; }
 .empty-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #eff5f0; color: #448165; font-size: 18px; }
 .empty-inline { padding: 24px 16px; color: #89958e; text-align: center; font-size: 10px; }
-.pagination { display: flex; justify-content: flex-end; padding: 14px 18px; border-top: 1px solid var(--line); }
-.pagination nav { display: flex; gap: 4px; align-items: center; }
-.pagination a, .pagination span[aria-current] { padding: 6px 9px; border: 1px solid var(--line); border-radius: 4px; color: #66756c; font-size: 10px; }
-.pagination span[aria-current] { color: white; border-color: var(--green); background: var(--green); }
+.pagination { display: flex; justify-content: flex-end; align-items: center; padding: 8px 14px; border-top: 1px solid #e9eef5; }
+.pagination nav { display: flex; align-items: center; justify-content: flex-end; gap: 4px; width: auto; }
+.pagination nav > div:first-child { display: none; }
+.pagination nav > div:last-child { display: flex; align-items: center; gap: 8px; }
+.pagination nav > div:last-child > div:first-child { display: none; }
+.pagination nav span.relative.z-0, .pagination nav span.inline-flex { display: inline-flex; align-items: center; gap: 3px; box-shadow: none; }
+.pagination a,
+.pagination span[aria-current="page"] > span,
+.pagination span[aria-disabled="true"] > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px !important;
+    margin: 0 !important;
+    border: 1px solid #dbe3ed !important;
+    border-radius: 5px !important;
+    background: #fff !important;
+    color: #475569 !important;
+    font-size: 11px !important;
+    font-weight: 500;
+    line-height: 1 !important;
+    text-decoration: none;
+}
+.pagination a:hover { background: #f1f5f9 !important; color: #1d4ed8 !important; border-color: #cbd5e1 !important; }
+.pagination span[aria-current="page"] { padding: 0 !important; border: 0 !important; background: transparent !important; }
+.pagination span[aria-current="page"] > span {
+    background: #2563eb !important;
+    border-color: #2563eb !important;
+    color: #fff !important;
+    font-weight: 600;
+}
+.pagination span[aria-disabled="true"] > span { opacity: .45; cursor: default; }
+.pagination svg { width: 13px !important; height: 13px !important; }
 .pagination p { display: none; }
 
 .compact-heading { margin-bottom: 20px; }

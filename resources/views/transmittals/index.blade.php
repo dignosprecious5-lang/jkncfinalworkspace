@@ -299,7 +299,7 @@
 
         {{-- Pagination --}}
         <div class="pagination">
-            {{ $transmittals->links() }}
+            {{ $transmittals->onEachSide(1)->links() }}
         </div>
     </section>
 
