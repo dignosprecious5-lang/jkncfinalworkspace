@@ -1168,18 +1168,24 @@
         @php
             $stageNames = ['Work Order', 'Plan', 'Review', 'NTP', 'Execution'];
 
-            $phaseKey = strtolower($regular->current_phase ?: $regular->status);
+            $isLifecycleCompleted = $regularLocked
+                || in_array(strtolower(trim((string) $regular->status)), ['completed', 'completion'], true)
+                || in_array(strtolower(trim((string) $regular->current_phase)), ['completed', 'completion'], true);
+
+            $phaseKey = strtolower(trim((string) ($regular->current_phase ?: $regular->status)));
             $stageIdxFromStatus = match($phaseKey) {
                 'work order', 'intake', 'start' => 0,
                 'plan', 'rsat', 'sow', 'preparation' => 1,
                 'review', 'internal review' => 2,
                 'ntp', 'for ntp approval' => 3,
                 'execution', 'in progress' => 4,
-                'completed', 'completion' => 4,
+                'completed', 'completion' => count($stageNames),
                 default => null
             };
 
-            if ($stageIdxFromStatus !== null) {
+            if ($isLifecycleCompleted) {
+                $currentStageIdx = count($stageNames);
+            } elseif ($stageIdxFromStatus !== null) {
                 $currentStageIdx = $stageIdxFromStatus;
             } else {
                 $currentStageIdx = match($tab) {
@@ -1253,11 +1259,11 @@
             </div>
             <div class="life-side">
                 <div class="life-side-kicker">CURRENT STAGE</div>
-                <div class="life-side-stage">{{ $stageNames[$currentStageIdx] ?? 'Execution' }}</div>
-                <div class="life-side-pct">{{ $progressPct }}% Complete</div>
+                <div class="life-side-stage">{{ $isLifecycleCompleted ? 'Completed' : ($stageNames[$currentStageIdx] ?? 'Execution') }}</div>
+                <div class="life-side-pct">{{ $isLifecycleCompleted ? 100 : $progressPct }}% Complete</div>
                 <div class="life-side-health">
                     <span>Status</span>
-                    <strong class="life-side-tag">On Track</strong>
+                    <strong class="life-side-tag">{{ $isLifecycleCompleted ? 'Completed' : 'On Track' }}</strong>
                 </div>
             </div>
         </div>
