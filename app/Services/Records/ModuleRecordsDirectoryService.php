@@ -126,7 +126,11 @@ class ModuleRecordsDirectoryService
     private function authorizedCompanies(?string $tenantId): Collection
     {
         return Company::query()
-            ->where('tenant_id', $tenantId)
+            ->when(
+                $tenantId === null || $tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                static fn ($q) => $q->where('tenant_id', $tenantId),
+            )
             ->orderBy('company_name')
             ->orderBy('id')
             ->get(['id', 'company_name', 'name', 'tenant_id']);

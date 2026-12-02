@@ -22,7 +22,14 @@ class FileRecordRequest extends FormRequest
     {
         return [
             'client_id' => ['nullable', 'string', 'max:36', 'regex:/^[1-9][0-9]*$/D',
-                Rule::exists('companies', 'id')->where('tenant_id', app(CompanyContext::class)->current()->tenant_id)],
+                Rule::exists('companies', 'id')->where(function ($query): void {
+                    $tenantId = app(CompanyContext::class)->current()->tenant_id;
+                    if ($tenantId === null || $tenantId === '') {
+                        $query->where(fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', ''));
+                    } else {
+                        $query->where('tenant_id', $tenantId);
+                    }
+                })],
             'record_classification_id' => ['required', 'string', 'max:26'],
             'record_index_id' => ['required', 'string', 'max:26'],
             'title' => ['required', 'string', 'max:255'],

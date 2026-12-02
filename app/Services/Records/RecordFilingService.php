@@ -87,9 +87,23 @@ class RecordFilingService
 
             $this->guardItemIsOpen($locked, $tenantId, $companyId);
 
-            $clientId = $attributes['client_id'] ?? null;
-            if ($clientId !== null && ! Company::query()->where('tenant_id', $tenantId)->whereKey($clientId)->exists()) {
-                throw ValidationException::withMessages(['client_id' => 'Select a client from the active Company directory.']);
+            $clientId = isset($attributes['client_id']) && $attributes['client_id'] !== ''
+                ? (string) $attributes['client_id']
+                : null;
+            if ($clientId !== null) {
+                $rawTenantId = $this->context->current()->tenant_id;
+                $clientExists = Company::query()
+                    ->when(
+                        $rawTenantId === null || $rawTenantId === '',
+                        static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                        static fn ($q) => $q->where('tenant_id', $rawTenantId),
+                    )
+                    ->whereKey($clientId)
+                    ->exists();
+
+                if (! $clientExists) {
+                    throw ValidationException::withMessages(['client_id' => 'Select a client from the active Company directory.']);
+                }
             }
 
             $classification = $this->resolveClassification($attributes['record_classification_id'] ?? null, $tenantId, $companyId);
