@@ -1,5 +1,6 @@
 @php
     $draftWorkspace = $draftWorkspace ?? false;
+    $initialActionCenterOpen = $initialActionCenterOpen ?? false;
     $user = auth()->user();
     $canUploadProof = ($canUploadProof ?? false) || ($user?->can('uploadProof', $transmittal) ?? false);
     $canRequestAcknowledgment = $user?->can('transmit', $transmittal) ?? false;
@@ -7,7 +8,7 @@
     $canCancelTransmittal = ($canManageLifecycle ?? false)
         && in_array($transmittal->status, ['draft', 'pending_approval', 'rejected'], true);
 @endphp
-<aside class="transmittal-action-panel" data-action-panel aria-label="Transmittal actions" hidden>
+<aside class="transmittal-action-panel" data-action-panel aria-label="Transmittal actions" @unless ($initialActionCenterOpen) hidden @endunless>
     <header class="action-panel-heading"><h2>Action Center</h2><button type="button" class="action-panel-close" data-close-action-panel aria-label="Close Action Center">&times;</button></header>
     <p class="muted">Operational actions for this TRN</p>
     <button class="action-panel-button" type="button" data-action-tab="proof" data-toggle-proof-form @unless ($canUploadProof) data-action-feedback="The preparer can add draft proof; otherwise an authorized approver can add proof after submission." @endunless>Upload proof</button>

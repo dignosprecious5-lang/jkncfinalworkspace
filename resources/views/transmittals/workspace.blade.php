@@ -82,7 +82,7 @@
             </button>
         </nav>
 
-        <div class="workspace-tab-layout">
+        <div class="workspace-tab-layout {{ in_array($defaultActiveTab, ['transmittal', 'receipt', 'proof'], true) ? 'has-action-center' : '' }}">
             <div class="workspace-tab-panels">
 
  {{-- DRAFT OF TRANSMITTAL --}}
@@ -1627,7 +1627,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             @include('transmittals._action-center', [
                 'transmittal' => $transmittal,
-                'draftWorkspace' => true
+                'draftWorkspace' => true,
+                'initialActionCenterOpen' => in_array($defaultActiveTab, ['transmittal', 'receipt', 'proof'], true),
             ])
         </div>
     </section>
