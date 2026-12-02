@@ -348,6 +348,26 @@ class RegularControllerWorkflowTest extends TestCase
             ->assertSessionHas('error');
     }
 
+    public function test_completed_regular_shows_all_lifecycle_stages_done_even_on_work_order_tab(): void
+    {
+        $admin = $this->makeUser('SuperAdmin');
+        $regular = $this->makeRegular([
+            'status' => 'Completed',
+            'current_phase' => 'Work Order',
+        ], false, false);
+
+        $response = $this->actingAs($admin)
+            ->get(route('regular.show', ['regular' => $regular, 'tab' => 'work-order']));
+
+        $response->assertOk();
+        $html = $response->getContent();
+        $this->assertSame(5, substr_count($html, 'class="life-circle done'));
+        $this->assertStringNotContainsString('class="life-circle current', $html);
+        $this->assertStringNotContainsString('class="life-circle upcoming', $html);
+        $response->assertSee('100% Complete');
+        $response->assertSee('Completed');
+    }
+
     public function test_concurrent_mysql_connections_enforce_innodb_row_lock_on_ntp_approval(): void
     {
         $pdo1 = new PDO('mysql:host=127.0.0.1;port=13321;dbname=ordo_regular_test_20261202', 'root', '', [

@@ -88,8 +88,7 @@
             <article class="certificate-paper" id="certificateDocument">
                 <header class="certificate-head">
                     <div class="certificate-brand">
-                        John Kelly
-                        <small>&amp; Company</small>
+                        <img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;">
                     </div>
                     <div class="certificate-title">
                         <h1>CERTIFICATE OF COMPLETION</h1>

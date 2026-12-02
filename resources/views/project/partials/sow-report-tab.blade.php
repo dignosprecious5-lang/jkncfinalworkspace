@@ -896,8 +896,7 @@
         <!-- Document Header -->
         <header class="sow-doc-header">
             <div class="sow-doc-brand">
-                John Kelly<br>&amp; Company
-                <small>Operational Consulting &amp; Advisory</small>
+                <img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;">
             </div>
             <div class="sow-doc-title-block">
                 <h1>SOW REPORT</h1>

@@ -358,8 +358,7 @@
         <div class="docframe review-readonly" id="reviewDocument">
             <div class="dochead">
                 <div class="docbrand">
-                    John Kelly
-                    <div>◉ Company</div>
+                    <img src="{{ asset('images/imaglogo.png') }}" alt="John Kelly and Company" style="width: 170px; height: auto; object-fit: contain; display: block;">
                 </div>
                 <div class="doctitle">
                     <h1>RSAT</h1>
