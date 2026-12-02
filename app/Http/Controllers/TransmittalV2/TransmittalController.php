@@ -403,6 +403,7 @@ public function workspace(Request $request, Transmittal $transmittal): View
 
         return view('transmittals.workspace', [
             'transmittal' => $transmittal,
+            'canEditDraft' => $this->canEditDraft($request, $transmittal),
             'canViewPrivateFiles' => $this->canViewPrivateFiles($request, $transmittal),
             'canViewAttachments' => $this->canViewPrivateAttachments($request, $transmittal),
             'canManageLifecycle' => $this->canManageLifecycle($request, $transmittal),
@@ -690,7 +691,20 @@ public function workspace(Request $request, Transmittal $transmittal): View
     public function update(Request $request, Transmittal $transmittal): RedirectResponse
     {
         $transmittal = TransmittalWorkflowBoundary::requireV2($transmittal);
-        abort_unless($this->canEditDraft($request, $transmittal), 404);
+        if (! $this->canEditDraft($request, $transmittal)) {
+            if ($request->user() !== null && $this->canManageLifecycle($request, $transmittal)) {
+                $lockedMessage = match ($transmittal->status) {
+                    'approved', 'sent', 'acknowledged' => 'This transmittal has already been approved and can no longer be edited or re-submitted.',
+                    'cancelled' => 'This transmittal has been cancelled and can no longer be edited.',
+                    default => 'Only the preparer or an administrator can edit or submit this transmittal.',
+                };
+
+                return redirect()->route('transmittals.workspace', $transmittal)
+                    ->withErrors(['form' => $lockedMessage]);
+            }
+
+            abort(404);
+        }
         $validated = $this->validateTransmittal($request);
         $isDraft = $validated['intent'] === 'draft';
         $user = $request->user();
@@ -1177,13 +1191,25 @@ public function workspace(Request $request, Transmittal $transmittal): View
             return false;
         }
 
-        if (! in_array($transmittal->status, ['draft', 'rejected', 'pending_approval'], true)) {
+        $effectiveStatus = $transmittal->status ?: match ($transmittal->workflow_status) {
+            'Submitted' => 'pending_approval',
+            'Accepted' => 'approved',
+            'Reverted' => 'rejected',
+            'Archived' => 'cancelled',
+            default => 'draft',
+        };
+
+        if (! in_array($effectiveStatus, ['draft', 'rejected', 'pending_approval'], true)) {
             return false;
         }
 
         $user = $request->user();
 
-        if ($this->canApproveTransmittals($user) || ($user && $user->id !== null && $transmittal->prepared_by === $user->id)) {
+        if (
+            $this->canApproveTransmittals($user)
+            || ($user && $user->id !== null && $transmittal->prepared_by !== null && (int) $transmittal->prepared_by === (int) $user->id)
+            || ($user && $user->id !== null && $transmittal->submitted_by !== null && (int) $transmittal->submitted_by === (int) $user->id)
+        ) {
             return true;
         }
 

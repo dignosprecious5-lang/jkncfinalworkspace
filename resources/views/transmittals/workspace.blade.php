@@ -39,13 +39,26 @@
         </div>
 
     </div>
+    @php
+        $effectiveWorkspaceStatus = $transmittal->status ?: match ($transmittal->workflow_status) {
+            'Submitted' => 'pending_approval',
+            'Accepted' => 'approved',
+            'Reverted' => 'rejected',
+            'Archived' => 'cancelled',
+            default => 'draft',
+        };
+        $isLockedWorkspace = in_array($effectiveWorkspaceStatus, ['approved', 'sent', 'acknowledged', 'cancelled'], true);
+        $defaultActiveTab = in_array($effectiveWorkspaceStatus, ['approved', 'sent', 'acknowledged'], true) && !(isset($errors) && $errors->any())
+            ? 'transmittal'
+            : 'draft';
+    @endphp
     <section class="workspace-panel">
         <nav class="tabs" aria-label="Transmittal workspace sections">
-            <button class="tab active" type="button" data-tab="draft">
-                Draft of Transmittal
+            <button class="tab {{ $defaultActiveTab === 'draft' ? 'active' : '' }}" type="button" data-tab="draft">
+                {{ $isLockedWorkspace ? 'Transmittal Details' : 'Draft of Transmittal' }}
             </button>
 
-            <button class="tab" type="button" data-tab="transmittal">
+            <button class="tab {{ $defaultActiveTab === 'transmittal' ? 'active' : '' }}" type="button" data-tab="transmittal">
                 Transmittal
             </button>
 
@@ -69,11 +82,11 @@
             </button>
         </nav>
 
-        <div class="workspace-tab-layout">
+        <div class="workspace-tab-layout {{ in_array($defaultActiveTab, ['transmittal', 'receipt', 'proof'], true) ? 'has-action-center' : '' }}">
             <div class="workspace-tab-panels">
 
  {{-- DRAFT OF TRANSMITTAL --}}
-<div class="tab-content active" id="tab-draft">
+<div class="tab-content {{ $defaultActiveTab === 'draft' ? 'active' : '' }}" id="tab-draft">
     <div class="draft-workspace-layout">
 
         {{-- Kaliwa: Document Preview --}}
@@ -151,8 +164,15 @@
             <article class="detail-card meta-card" style="padding: 20px;">
 
                 <h2 style="margin-bottom: 16px; font-size: 18px; font-weight: 600;">
-                    Edit Transmittal Details
+                    {{ ($canEditDraft ?? false) ? 'Edit Transmittal Details' : 'Transmittal Details' }}
                 </h2>
+
+                @if ($effectiveWorkspaceStatus === 'rejected' && filled($transmittal->rejection_reason ?? $transmittal->review_note))
+                    <div style="background-color: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;">
+                        <strong style="display: block; margin-bottom: 4px; font-weight: 700;">Reverted for Revision</strong>
+                        <p style="margin: 0;">{{ $transmittal->rejection_reason ?: $transmittal->review_note }}</p>
+                    </div>
+                @endif
 
                 @if (isset($errors) && $errors->any())
                     <div style="background-color: #fef2f2; border: 1px solid #f87171; color: #b91c1c; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 13px;">
@@ -832,31 +852,60 @@
 
                     {{-- Form Actions --}}
                     <div style="margin-top: 20px; display: flex; gap: 8px; flex-direction: column;">
+                        @if ($canEditDraft ?? false)
+                            <button
+                                type="submit"
+                                name="intent"
+                                value="draft"
+                                class="button secondary"
+                                style="width: 100%; padding: 10px;"
+                            >
+                                Save Draft
+                            </button>
 
-                        <button
-                            type="submit"
-                            name="intent"
-                            value="draft"
-                            class="button secondary"
-                            style="width: 100%; padding: 10px;"
-                        >
-                            Save Draft
-                        </button>
+                            <button
+                                type="submit"
+                                name="intent"
+                                value="submit"
+                                class="button primary"
+                                style="width: 100%; padding: 10px;"
+                            >
+                                {{ $effectiveWorkspaceStatus === 'pending_approval' ? 'Update Submission' : 'Submit for review' }}
+                            </button>
 
-                        <button
-                            type="submit"
-                            name="intent"
-                            value="submit"
-                            class="button primary"
-                            style="width: 100%; padding: 10px;"
-                        >
-                            Submit for review
-                        </button>
-
-                        @error('intent')
-                            <p class="field-error" style="color: #dc2626; font-size: 12px; margin-top: 6px; font-weight: 600;">{{ $message }}</p>
-                        @enderror
-
+                            @error('intent')
+                                <p class="field-error" style="color: #dc2626; font-size: 12px; margin-top: 6px; font-weight: 600;">{{ $message }}</p>
+                            @enderror
+                        @elseif (in_array($effectiveWorkspaceStatus, ['approved', 'sent', 'acknowledged'], true))
+                            <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;">
+                                <strong style="display: block; font-weight: 700; margin-bottom: 4px;">✓ Approved &amp; Finalized</strong>
+                                <span>This transmittal has already been approved and is locked from further edits.</span>
+                            </div>
+                            @if ($canViewPrivateFiles ?? false)
+                                <a
+                                    href="{{ route('transmittals.pdf', $transmittal) }}"
+                                    class="button primary"
+                                    style="width: 100%; padding: 10px; text-align: center; text-decoration: none; box-sizing: border-box;"
+                                >
+                                    Download Official PDF
+                                </a>
+                            @endif
+                        @elseif ($effectiveWorkspaceStatus === 'cancelled')
+                            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; color: #475569; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;">
+                                <strong style="display: block; font-weight: 700; margin-bottom: 4px;">Archived / Cancelled</strong>
+                                <span>This transmittal has been cancelled and can no longer be edited.</span>
+                            </div>
+                        @elseif ($effectiveWorkspaceStatus === 'pending_approval')
+                            <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;">
+                                <strong style="display: block; font-weight: 700; margin-bottom: 4px;">Submitted for Review</strong>
+                                <span>This transmittal is currently awaiting administrator review.</span>
+                            </div>
+                        @else
+                            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; color: #475569; padding: 12px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5;">
+                                <strong style="display: block; font-weight: 700; margin-bottom: 4px;">View Only</strong>
+                                <span>Only the preparer or an administrator can edit or submit this transmittal.</span>
+                            </div>
+                        @endif
                     </div>
 
                 </form>
@@ -1318,7 +1367,7 @@ document.addEventListener('DOMContentLoaded', function () {
     </div>
 </div>
                 {{-- TRANSMITTAL --}}
-                <div class="tab-content" id="tab-transmittal">
+                <div class="tab-content {{ $defaultActiveTab === 'transmittal' ? 'active' : '' }}" id="tab-transmittal">
                     <div class="transmittal-preview-heading">
                         <div class="section-title tab-title">
                             <span class="step-number">02</span>
@@ -1578,7 +1627,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             @include('transmittals._action-center', [
                 'transmittal' => $transmittal,
-                'draftWorkspace' => true
+                'draftWorkspace' => true,
+                'initialActionCenterOpen' => in_array($defaultActiveTab, ['transmittal', 'receipt', 'proof'], true),
             ])
         </div>
     </section>

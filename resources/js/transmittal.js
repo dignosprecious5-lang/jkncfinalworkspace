@@ -51,6 +51,12 @@ tabs.forEach((tab) => {
 // Initialize on load with the currently active tab
 const initialActiveTab = document.querySelector('[data-tab].active')?.dataset.tab || 'draft';
 if (['transmittal', 'receipt', 'proof'].includes(initialActiveTab)) {
+    const dismissed = actionPanel?.dataset.dismissed === 'true';
+    if (actionPanel) actionPanel.hidden = dismissed;
+    if (reopenActionPanel) reopenActionPanel.hidden = !dismissed;
+    document.querySelectorAll('.workspace-tab-layout').forEach((layout) => {
+        layout.classList.toggle('has-action-center', !dismissed);
+    });
     updateActionPanelOptions(initialActiveTab);
 }
 
