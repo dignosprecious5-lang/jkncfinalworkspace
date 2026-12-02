@@ -451,7 +451,14 @@ class ModuleRecordsDirectoryService
 
     private function scopedLinks(Builder $link): Builder
     {
-        return $link->where('record_links.tenant_id', $this->context->current()->tenant_id)
+        $tenantId = $this->context->current()->tenant_id;
+
+        return $link
+            ->when(
+                $tenantId === null || $tenantId === '',
+                static fn (Builder $q) => $q->where(static fn (Builder $inner) => $inner->whereNull('record_links.tenant_id')->orWhere('record_links.tenant_id', '')),
+                static fn (Builder $q) => $q->where('record_links.tenant_id', $tenantId),
+            )
             ->where('record_links.company_id', $this->context->id());
     }
 
