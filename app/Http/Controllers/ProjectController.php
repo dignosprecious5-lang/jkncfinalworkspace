@@ -22,15 +22,17 @@ use Illuminate\Support\Arr;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 use Illuminate\View\View;
+use App\Services\EmailNotificationService;
 
 class ProjectController extends Controller
 {
@@ -103,6 +105,7 @@ class ProjectController extends Controller
 
     public function index(Request $request): View
     {
+        $this->authorizeProjectAccess($request);
         $projects = collect();
         $contactRecords = [];
         $companyRecords = [];
@@ -114,7 +117,7 @@ class ProjectController extends Controller
 
         if (Schema::hasTable('projects')) {
             $query = Project::query()
-                ->with(['deal:id,deal_code', 'company:id,company_name'])
+                ->with(['deal', 'company', 'contact', 'sows', 'ntps', 'starts'])
                 ->latest();
 
             if ($search !== '') {
@@ -127,8 +130,57 @@ class ProjectController extends Controller
             }
 
             $projects = $query->get()
-                ->map(fn (Project $project): Project => $this->normalizeProjectCompletionState($project))
-                ->filter(fn (Project $project): bool => ! Str::contains(Str::lower(trim((string) $project->engagement_type)), 'regular') && ! $project->isShell())
+                ->map(function (Project $project): Project {
+                    $project = $this->normalizeProjectCompletionState($project);
+                    
+                    $sow = $project->sows->sortByDesc('id')->first();
+                    $within = collect($sow?->within_scope_items ?? []);
+                    $out = collect($sow?->out_of_scope_items ?? []);
+                    $allTasks = $within->concat($out);
+                    $totalTasks = $allTasks->count();
+                    $completedTasks = $allTasks->where('status', 'Completed')->count();
+                    $calcProgress = $totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : null;
+                    if ($calcProgress === null) {
+                        $calcProgress = data_get($project->metadata, 'progress');
+                    }
+                    if ($calcProgress === null) {
+                        $phaseKey = strtolower($project->current_phase ?: $project->status);
+                        $calcProgress = match ($phaseKey) {
+                            'work order', 'intake' => 10,
+                            'sow', 'start' => 20,
+                            'review' => 30,
+                            'ntp' => 40,
+                            'execution', 'in progress' => 50,
+                            'reporting', 'sow reporting' => 80,
+                            'presentation' => 90,
+                            'delivery' => 95,
+                            'completion', 'completed' => 100,
+                            default => in_array($phaseKey, ['completed', 'completion']) ? 100 : 0,
+                        };
+                    }
+                    $project->real_progress = $calcProgress;
+
+                    $calcHealth = data_get($project->metadata, 'health');
+                    if (!$calcHealth) {
+                        if (in_array(strtolower($project->status), ['completed', 'completion'])) {
+                            $calcHealth = 'Completed';
+                        } elseif ($project->target_completion_date && \Carbon\Carbon::parse($project->target_completion_date)->isPast()) {
+                            $calcHealth = 'At Risk';
+                        } else {
+                            $calcHealth = 'On Track';
+                        }
+                    }
+                    $project->real_health = $calcHealth;
+
+                    $phase = $project->current_phase ?: $project->status;
+                    if (in_array(strtolower($phase), ['start', 'intake'])) {
+                        $phase = 'Work Order';
+                    }
+                    $project->real_stage = $phase ?: 'Work Order';
+
+                    return $project;
+                })
+                ->filter(fn (Project $project): bool => (! Str::contains(Str::lower(trim((string) $project->engagement_type)), 'regular') || Str::contains(Str::lower(trim((string) $project->engagement_type)), 'hybrid')) && ! $project->isShell())
                 ->values();
         }
 
@@ -148,19 +200,32 @@ class ProjectController extends Controller
                 ->get();
         }
 
-        $stats = [
+        $statusCounts = [
+            'ongoing' => $projects->filter(fn (Project $p): bool => ! in_array(strtolower($p->status), ['completed', 'completion', 'cancelled', 'deleted'], true) && ! in_array(strtolower($p->current_phase ?? ''), ['completed', 'completion'], true))->count(),
+            'completed' => $projects->filter(fn (Project $p): bool => in_array(strtolower($p->status), ['completed', 'completion'], true) || in_array(strtolower($p->current_phase ?? ''), ['completed', 'completion'], true))->count(),
+            'cancelled' => $projects->filter(fn (Project $p): bool => in_array(strtolower($p->status), ['cancelled', 'cancel'], true))->count(),
+            'deleted' => $projects->filter(fn (Project $p): bool => in_array(strtolower($p->status), ['deleted', 'delete'], true))->count(),
+        ];
+
+        $stageCounts = [
             'all' => $projects->count(),
-            'start' => $projects->whereIn('current_phase', ['Start', 'SOW'])->count(),
-            'in_progress' => $projects->filter(fn (Project $project): bool => in_array($project->status, ['In Progress', 'Execution', 'Reporting', 'Delivery'], true)
-                || in_array($project->current_phase, ['In Progress', 'Execution', 'Reporting', 'Delivery'], true))->count(),
-            'active' => $projects->whereIn('status', ['Start', 'SOW', 'In Progress', 'For NTP Approval', 'Execution', 'Reporting', 'Delivery'])->count(),
-            'completed' => $projects->where('status', 'Completed')->count(),
+            'work_order' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Work Order', 'Start', 'Intake'], true) || in_array($p->status, ['Work Order', 'Start', 'Intake'], true))->count(),
+            'sow' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['SOW', 'SOW Preparation'], true) || in_array($p->status, ['SOW', 'SOW Preparation'], true))->count(),
+            'review' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Review', 'Internal Review'], true) || in_array($p->status, ['Review', 'Internal Review'], true))->count(),
+            'ntp' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['NTP', 'For NTP Approval'], true) || in_array($p->status, ['NTP', 'For NTP Approval'], true))->count(),
+            'execution' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Execution', 'In Progress'], true) || in_array($p->status, ['Execution', 'In Progress'], true))->count(),
+            'reporting' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Reporting', 'SOW Reporting'], true) || in_array($p->status, ['Reporting', 'SOW Reporting'], true))->count(),
+            'presentation' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Presentation', 'Client Review'], true) || in_array($p->status, ['Presentation', 'Client Review'], true))->count(),
+            'delivery' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Delivery', 'Turn-over'], true) || in_array($p->status, ['Delivery', 'Turn-over'], true))->count(),
+            'completion' => $projects->filter(fn (Project $p): bool => in_array($p->current_phase, ['Completion', 'Completed'], true) || in_array($p->status, ['Completion', 'Completed'], true))->count(),
         ];
 
         return view('project.index', [
             'projects' => $projects,
             'search' => $search,
-            'stats' => $stats,
+            'stats' => $stageCounts,
+            'stageCounts' => $stageCounts,
+            'statusCounts' => $statusCounts,
             'contactRecords' => $contactRecords,
             'companyRecords' => $companyRecords,
             'dealRecords' => $dealRecords,
@@ -179,6 +244,8 @@ class ProjectController extends Controller
 
     public function bulkDelete(Request $request): RedirectResponse
     {
+        $this->authorizeProjectAccess($request);
+
         $validated = $request->validate([
             'selected_projects' => ['required', 'array', 'min:1'],
             'selected_projects.*' => ['required', 'integer'],
@@ -186,18 +253,47 @@ class ProjectController extends Controller
 
         $deletedCount = Project::query()
             ->whereIn('id', $validated['selected_projects'])
+            ->where(function ($query): void {
+                $query->whereRaw("LOWER(TRIM(COALESCE(engagement_type, ''))) IN ('project', 'project engagement')")
+                    ->orWhere(function ($q): void {
+                        $q->whereRaw("LOWER(TRIM(COALESCE(engagement_type, ''))) NOT LIKE '%regular%'")
+                            ->whereRaw("LOWER(TRIM(COALESCE(engagement_type, ''))) NOT LIKE '%hybrid%'")
+                            ->where('project_code', 'like', 'PROJ-%');
+                    });
+            })
             ->delete();
 
         return redirect()
             ->route('project.index')
-            ->with('success', $deletedCount === 1 ? '1 project deleted successfully.' : "{$deletedCount} projects deleted successfully.");
+            ->with('success', "{$deletedCount} project(s) deleted successfully.");
+    }
+
+    public function cancel(Request $request, Project $project): RedirectResponse
+    {
+        $this->authorizeProjectAccess($request, $project);
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $project->update([
+            'status' => 'Cancelled',
+            'cancellation_reason' => $validated['reason'] ?? null,
+        ]);
+
+        return redirect()
+            ->route('project.index')
+            ->with('success', "Project \"{$project->name}\" was marked as Cancelled.");
     }
 
     public function storeManual(Request $request): RedirectResponse
     {
+        $this->authorizeProjectAccess($request);
+
         $validated = $request->validate([
-            'source_mode' => ['nullable', Rule::in(['manual', 'deal'])],
-            'deal_id' => ['nullable', 'integer', 'exists:deals,id', 'unique:projects,deal_id'],
+            'source_mode' => ['nullable', Rule::in(['manual', 'deal', 'duplicate'])],
+            'duplicate_project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'deal_id' => ['nullable', 'integer', 'exists:deals,id'],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
             'company_id' => ['nullable', 'integer', 'exists:companies,id'],
             'name' => ['required', 'string', 'max:255'],
@@ -227,6 +323,7 @@ class ProjectController extends Controller
             'finance' => ['nullable', 'string', 'max:255'],
             'client_confirmation_name' => ['nullable', 'string', 'max:255'],
             'scope_summary' => ['nullable', 'string', 'max:2000'],
+            'engagement_type' => ['nullable', 'string', 'max:100'],
             'engagement_requirements_text' => ['nullable', 'string', 'max:4000'],
             'template_id' => Schema::hasTable('form_templates')
                 ? ['nullable', 'integer', Rule::exists('form_templates', 'id')->where(function ($query) {
@@ -261,7 +358,6 @@ class ProjectController extends Controller
         ) ?: ($validated['products'] ?? null);
 
         $linkedDeal = ! empty($validated['deal_id']) ? Deal::query()->find($validated['deal_id']) : null;
-        abort_if($linkedDeal?->isArchived(), 422, 'Archived Deals cannot be used to create a project.');
         $linkedContact = ! empty($validated['contact_id']) ? Contact::query()->find($validated['contact_id']) : null;
         $linkedCompany = ! empty($validated['company_id']) ? Company::query()->find($validated['company_id']) : null;
 
@@ -279,13 +375,19 @@ class ProjectController extends Controller
             $linkedCompany = Company::query()->where('company_name', $linkedContact->company_name)->first();
         }
 
+        $duplicatedProject = ! empty($validated['duplicate_project_id']) ? Project::query()->find($validated['duplicate_project_id']) : null;
+        if ($duplicatedProject) {
+            $linkedContact ??= $duplicatedProject->contact;
+            $linkedCompany ??= $duplicatedProject->company;
+        }
+
         $resolvedClientName = trim(collect([
             $validated['client_name'] ?? null,
         ])->filter()->implode(''));
 
         if ($resolvedClientName === '') {
             $resolvedClientName = trim(collect([
-                $linkedDeal?->first_name ?: $linkedContact?->first_name,
+                $linkedDeal?->first_name ?: $linkedContact?->first_name ?: $duplicatedProject?->client_name,
                 $linkedDeal?->last_name ?: $linkedContact?->last_name,
             ])->filter()->implode(' '));
         }
@@ -294,22 +396,27 @@ class ProjectController extends Controller
             ?? $linkedDeal?->company_name
             ?? $linkedContact?->company_name
             ?? $linkedCompany?->company_name
+            ?? $duplicatedProject?->business_name
             ?? ''));
 
         $resolvedServiceArea = $validated['service_area']
             ?? $linkedDeal?->service_area
+            ?? $duplicatedProject?->service_area
             ?? null;
 
         $resolvedServices = $validated['services']
             ?? $linkedDeal?->services
+            ?? $duplicatedProject?->services
             ?? null;
 
         $resolvedProducts = $validated['products']
             ?? $linkedDeal?->products
+            ?? $duplicatedProject?->products
             ?? null;
 
         $resolvedScopeSummary = $validated['scope_summary']
             ?? $linkedDeal?->scope_of_work
+            ?? $duplicatedProject?->scope_summary
             ?? null;
 
         $selectedTemplate = ! empty($validated['template_id'])
@@ -318,18 +425,12 @@ class ProjectController extends Controller
             : null;
         $templatePayload = (array) ($selectedTemplate?->payload ?? []);
 
-        $project = DB::transaction(function () use ($validated, $linkedDeal, $linkedContact, $linkedCompany, $selectedTemplate, $templatePayload): Project {
-            if ($linkedDeal) {
-                $linkedDeal = Deal::query()->lockForUpdate()->findOrFail($linkedDeal->id);
-                abort_if($linkedDeal->isArchived(), 422, 'Archived Deals cannot be used to create a project.');
-            }
-
         $project = Project::query()->create([
             'deal_id' => $linkedDeal?->id,
             'contact_id' => $linkedContact?->id,
             'company_id' => $linkedCompany?->id,
             'name' => $validated['name'],
-            'engagement_type' => 'Project',
+            'engagement_type' => $validated['engagement_type'] ?? ($linkedDeal?->engagement_type ?: 'Project'),
             'status' => 'SOW',
             'current_phase' => 'SOW',
             'current_step' => 'SOW Preparation',
@@ -401,8 +502,6 @@ class ProjectController extends Controller
             (array) ($templatePayload['internal_approval'] ?? []),
             $validated
         );
-        $approvalStatus = $templatePayload['approval_status'] ?? 'draft';
-        $ntpStatus = $templatePayload['ntp_status'] ?? 'pending';
 
         ProjectSow::query()->create([
             'project_id' => $project->id,
@@ -412,11 +511,11 @@ class ProjectController extends Controller
             'out_of_scope_items' => $outScopeRows,
             'client_confirmation_name' => $project->client_confirmation_name,
             'internal_approval' => $internalApproval,
-            'approval_status' => in_array($approvalStatus, ['draft', 'pending_review', 'approved'], true)
-                ? (string) $approvalStatus
+            'approval_status' => in_array(($templatePayload['approval_status'] ?? 'draft'), ['draft', 'pending_review', 'approved'], true)
+                ? (string) ($templatePayload['approval_status'] ?? 'draft')
                 : 'draft',
-            'ntp_status' => in_array($ntpStatus, ['pending', 'approved', 'rejected'], true)
-                ? (string) $ntpStatus
+            'ntp_status' => in_array(($templatePayload['ntp_status'] ?? 'pending'), ['pending', 'approved', 'rejected'], true)
+                ? (string) ($templatePayload['ntp_status'] ?? 'pending')
                 : 'pending',
         ]);
 
@@ -439,9 +538,6 @@ class ProjectController extends Controller
             'internal_approval' => $internalApproval,
         ]);
 
-            return $project;
-        });
-
         return redirect()
             ->route('project.show', ['project' => $project, 'tab' => 'sow'])
             ->with('success', 'Project created and opened in Scope of Work.');
@@ -449,36 +545,88 @@ class ProjectController extends Controller
 
     public function show(Request $request, Project $project)
     {
-        if ($project->isShell()) {
+        $this->authorizeProjectAccess($request, $project);
+
+        $startCompleted = false;
+        if ($project->deal_id && $project->deal) {
+            $startCompleted = method_exists($project->deal, 'isStartCompleted')
+                ? $project->deal->isStartCompleted()
+                : (! $project->isShell() && $project->starts()->whereIn('status', ['approved', 'completed', 'active'])->exists());
+        }
+
+        if ($project->isShell() || ($project->deal_id && $project->deal && ! $startCompleted)) {
             return $project->deal_id 
-                ? redirect()->route('deals.show', $project->deal_id)->with('error', 'Workspace is currently pending START form approval.')
-                : redirect()->route('project.index')->with('error', 'Workspace is currently pending START form approval.');
+                ? redirect()->route('deals.show', ['id' => $project->deal_id, '#start'])->with('error', 'Please complete the START workflow before accessing Engagement.')
+                : redirect()->route('project.index')->with('error', 'Please complete the START workflow before accessing Engagement.');
         }
 
         $project = $this->normalizeProjectCompletionState($project);
         $payload = $this->buildProjectDocumentPayload($project);
         extract($payload);
+        $startKyc = (array) ($start?->kyc_requirements ?? []);
+        $startKycOrganization = (string) ($startKyc['organization_type'] ?? 'unknown');
+        $startKycSole = collect($startKyc['sole'] ?? []);
+        $startKycIndividual = collect($startKyc['individual'] ?? []);
+        $startKycJuridical = collect($startKyc['juridical'] ?? []);
+        $canConfigureKyc = $this->canReviewStart($request);
         $sowAutoReportSettings = $this->projectAutoReportSettings($project, 'sow');
         $ntpRecord = $project->ntps()->latest()->first();
         $coc = null;
         $sowTemplates = Schema::hasTable('form_templates')
             ? $this->projectSowTemplateQuery()->orderBy('name')->get()
             : collect();
-        $tab = in_array((string) $request->query('tab', 'sow'), ['sow', 'report'], true)
-            ? (string) $request->query('tab', 'sow')
-            : 'sow';
+        $allowedTabs = [
+            'dashboard', 'start', 'work-order', 'sow', 'review', 'ntp', 
+            'execution', 'report', 'coc', 'attachments', 
+            'time-aht', 'client-actions', 'history'
+        ];
+        $tab = in_array((string) $request->query('tab', 'dashboard'), $allowedTabs, true)
+            ? (string) $request->query('tab', 'dashboard')
+            : 'dashboard';
         $projectLocked = $this->isProjectCompleted($project);
         $cocGenerated = !empty(data_get($project->metadata ?? [], 'coc.generated_at'));
 
-        if ($tab === 'sow') {
+        if (in_array($tab, ['sow', 'coc', 'dashboard'], true)) {
             [, $coc] = $this->buildProjectCocPreviewData($project);
         }
 
-        return view('project.show', compact('project', 'start', 'sow', 'report', 'ntpRecord', 'sowTemplates', 'tab', 'coc', 'sowAutoReportSettings', 'projectLocked', 'cocGenerated'));
+        // Workspace Metrics
+        $withinScope = collect($sow?->within_scope_items ?? []);
+        $outScope = collect($sow?->out_of_scope_items ?? []);
+        $allScopeItems = $withinScope->concat($outScope);
+        $totalTasks = $allScopeItems->count();
+        $completedTasks = $allScopeItems->where('status', 'Completed')->count();
+        $inProgressTasks = $allScopeItems->where('status', 'In Progress')->count();
+        $openTasks = $allScopeItems->whereIn('status', ['Open', 'Pending', ''])->count();
+        $progressPct = $totalTasks > 0 ? (int) round(($completedTasks / $totalTasks) * 100) : 0;
+
+        $metadata = (array) ($project->metadata ?? []);
+        $deliverables = collect($metadata['deliverables'] ?? [
+            ['id' => 'pdeliv-1', 'name' => 'Project Kickoff & Milestone Plan', 'ready' => true],
+            ['id' => 'pdeliv-2', 'name' => 'Scope Execution & Intermediary Deliverables', 'ready' => $completedTasks > 0],
+            ['id' => 'pdeliv-3', 'name' => 'Certificate of Completion (COC) & Transmittal Package', 'ready' => $cocGenerated],
+        ]);
+        $clientActions = collect($metadata['client_actions'] ?? [
+            ['id' => 'pca-1', 'subject' => 'Sign and upload approved Notice to Proceed (NTP)', 'done' => (bool) $ntpRecord?->client_approved_at],
+            ['id' => 'pca-2', 'subject' => 'Acknowledge milestone delivery & endorse Certificate of Completion', 'done' => (bool) $cocGenerated],
+        ]);
+        $timeMetrics = (array) ($metadata['time_tracking'] ?? [
+            'total_seconds' => max(7200, $completedTasks * 3600 + $inProgressTasks * 1800),
+            'aht_seconds' => $completedTasks > 0 ? (int) round(($completedTasks * 3600) / $completedTasks) : 3600,
+        ]);
+
+        return view('project.show', compact(
+            'project', 'start', 'sow', 'report', 'ntpRecord', 'sowTemplates', 
+            'tab', 'coc', 'sowAutoReportSettings', 'projectLocked', 'cocGenerated',
+            'totalTasks', 'completedTasks', 'inProgressTasks', 'openTasks', 
+            'progressPct', 'deliverables', 'clientActions', 'timeMetrics'
+            , 'startKycOrganization', 'startKycSole', 'startKycIndividual', 'startKycJuridical', 'canConfigureKyc'
+        ));
     }
 
     public function updateSowAutoReportSettings(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $request->validate([
@@ -504,6 +652,7 @@ class ProjectController extends Controller
 
     public function downloadStartPdf(Project $project)
     {
+        $this->authorizeProjectAccess(request(), $project);
         $payload = $this->buildProjectDocumentPayload($project);
         extract($payload);
         $contactName = trim(collect([$project->contact?->first_name, $project->contact?->last_name])->filter()->implode(' '))
@@ -511,6 +660,7 @@ class ProjectController extends Controller
         $startKyc = (array) ($start?->kyc_requirements ?? []);
         $startKycOrganization = (string) ($startKyc['organization_type'] ?? 'unknown');
         $startKycSole = collect($startKyc['sole'] ?? []);
+        $startKycIndividual = collect($startKyc['individual'] ?? []);
         $startKycJuridical = collect($startKyc['juridical'] ?? []);
         $startReqs = collect($start?->engagement_requirements ?? [])->whenEmpty(fn () => collect([['number' => 1, 'requirement' => '', 'notes' => '', 'purpose' => '', 'provided_by' => '', 'submitted_to' => '', 'assigned_to' => '', 'timeline' => '']]));
         $startApprovalSteps = collect($start?->approval_steps ?? [])->whenEmpty(fn () => collect([
@@ -532,6 +682,7 @@ class ProjectController extends Controller
             'contactName',
             'startKycOrganization',
             'startKycSole',
+            'startKycIndividual',
             'startKycJuridical',
             'startReqs',
             'startApprovalSteps',
@@ -540,11 +691,14 @@ class ProjectController extends Controller
 
         abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate START PDF preview.');
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
-    public function downloadServiceMemoPdf(Project $project): RedirectResponse
+    public function downloadServiceMemoPdf(Project $project): \Symfony\Component\HttpFoundation\Response
     {
+        $this->authorizeProjectAccess(request(), $project);
         $payload = $this->buildProjectDocumentPayload($project);
         extract($payload);
 
@@ -552,11 +706,14 @@ class ProjectController extends Controller
 
         $pdfPath = $this->ensureServiceMemoGenerated($project, $start, $sow);
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     public function updateStart(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $validated = $this->validateStartPayload($request);
         $this->persistStartForm($request, $project, $validated);
 
@@ -565,6 +722,7 @@ class ProjectController extends Controller
 
     public function submitStartForApproval(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $validated = $this->validateStartPayload($request);
         $start = $this->persistStartForm($request, $project, $validated);
 
@@ -587,51 +745,70 @@ class ProjectController extends Controller
 
     public function approveStart(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         abort_unless($this->canReviewStart($request), 403, 'Unauthorized');
 
-        return DB::transaction(function () use ($request, $project): RedirectResponse {
-            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
-            $linkedDeal = $lockedProject->deal_id
-                ? Deal::query()->lockForUpdate()->find($lockedProject->deal_id)
-                : null;
-
-            abort_if($linkedDeal?->isArchived(), 403, 'Archived Deals cannot approve linked START forms.');
-
-            $start = $this->resolveCurrentStart($lockedProject);
-            abort_unless($start, 404, 'START form not found.');
-            abort_if(strtolower((string) $start->status) !== 'pending_approval', 422, 'Only submitted START forms can be approved.');
-
-            $start->forceFill([
-                'status' => 'approved',
-                'approved_at' => now(),
-                'approved_by_name' => $request->user()?->name ?? 'System User',
-                'rejected_at' => null,
-                'rejected_by_name' => null,
-                'rejection_reason' => null,
-            ])->save();
-
-            // Step 1: Generate the service memo first (while still a shell / using current project data).
-            // This matches the business flow: START approved → service memo generated → Project/Regular created.
-            $this->ensureServiceMemoGenerated($lockedProject, $start, $lockedProject->sows()->latest()->first());
-
-            // Step 2: Now activate the shell workspace — creates the full SOW/SowReport records
-            // and sets the real operational status (SOW or RSAT), making it visible in the
-            // Project / Regular modules.
-            if ($lockedProject->isShell()) {
-                app(ProjectProvisioner::class)->activateShellWorkspace($lockedProject->fresh());
-                $lockedProject->refresh();
+        if ($linkedDeal = $project->deal()->first()) {
+            if (
+                class_exists(\App\Services\DealPaymentEligibility::class)
+                && Schema::hasTable('deal_proposals')
+                && Schema::hasTable('deal_payment_allocations')
+            ) {
+                app(\App\Services\DealPaymentEligibility::class)->assertActivationAllowed($linkedDeal);
+            } elseif (Schema::hasTable('deal_proposals') && Schema::hasColumns('deal_proposals', ['deal_id', 'payment_confirmed_at', 'invoice_status'])) {
+                $proposal = $linkedDeal->proposal()->first();
+                $isPaid = $proposal && (
+                    $proposal->payment_confirmed_at !== null
+                    || in_array(strtolower((string) $proposal->invoice_status), ['approved', 'payment_confirmed'], true)
+                );
+                if (! $isPaid) {
+                    throw ValidationException::withMessages([
+                        'activated_items' => 'Deal proposal payment must be confirmed before approving START.',
+                    ]);
+                }
+            } else {
+                throw ValidationException::withMessages([
+                    'activated_items' => 'Payment eligibility verification is unavailable. Deal-linked START approval is blocked.',
+                ]);
             }
+        }
+        $start = $this->resolveCurrentStart($project);
+        abort_unless($start, 404, 'START form not found.');
+        abort_if(strtolower((string) $start->status) !== 'pending_approval', 422, 'Only submitted START forms can be approved.');
 
-            // Step 4: Move the linked deal to the Closed Won stage.
-            $this->moveLinkedDealToStage($lockedProject, 'Closed Won');
+        $start->forceFill([
+            'status' => 'approved',
+            'approved_at' => now(),
+            'approved_by_name' => $request->user()?->name ?? 'System User',
+            'rejected_at' => null,
+            'rejected_by_name' => null,
+            'rejection_reason' => null,
+        ])->save();
 
-            return back()
-                ->with('success', 'START form approved. Service memo generated. Project/Regular workspace activated.');
-        });
+        // Step 1: Generate the service memo first (while still a shell / using current project data).
+        // This matches the business flow: START approved → service memo generated → Project/Regular created.
+        $this->ensureServiceMemoGenerated($project, $start, $project->sows()->latest()->first());
+
+        // Step 2: Now activate the shell workspace — creates the full SOW/SowReport records
+        // and sets the real operational status (SOW or RSAT), making it visible in the
+        // Project / Regular modules.
+        if ($project->isShell()) {
+            app(ProjectProvisioner::class)->activateShellWorkspace($project->fresh());
+            $project->refresh();
+        }
+
+
+
+        // START approval is an activation prerequisite, not a final engagement outcome.
+        $this->moveLinkedDealToStage($project, 'Activation');
+
+        return back()
+            ->with('success', 'START form approved. Service memo generated. Project/Regular workspace activated.');
     }
 
     public function rejectStart(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         abort_unless($this->canReviewStart($request), 403, 'Unauthorized');
 
         $validated = $request->validate([
@@ -657,6 +834,7 @@ class ProjectController extends Controller
 
     public function updateSow(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $this->validateSowPayload($request);
@@ -669,6 +847,7 @@ class ProjectController extends Controller
 
     public function manualApproveSow(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $request->validate([
@@ -711,6 +890,7 @@ class ProjectController extends Controller
 
     public function downloadSowPdf(Project $project)
     {
+        $this->authorizeProjectAccess(request(), $project);
         $project->loadMissing([
             'deal:id,deal_code',
             'company:id,company_name',
@@ -735,11 +915,14 @@ class ProjectController extends Controller
 
         abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate SOW PDF preview.');
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     public function downloadNtpPdf(Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess(request(), $project);
         $this->abortIfProjectCompleted($project);
 
         $ntpRecord = $this->generateAndSendProjectNtp($project);
@@ -752,6 +935,7 @@ class ProjectController extends Controller
 
     public function downloadExistingNtpPdf(Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess(request(), $project);
         $ntpRecord = $project->ntps()->latest()->first();
 
         if (! $ntpRecord) {
@@ -764,6 +948,7 @@ class ProjectController extends Controller
 
     public function generateCoc(Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess(request(), $project);
         $this->abortIfProjectCompleted($project);
         $this->markCocGenerated($project);
         
@@ -779,6 +964,7 @@ class ProjectController extends Controller
 
     public function showCocPreview(Project $project): View
     {
+        $this->authorizeProjectAccess(request(), $project);
         if (! $this->isProjectCompleted($project)) {
             $this->markCocGenerated($project);
         }
@@ -789,6 +975,7 @@ class ProjectController extends Controller
 
     public function downloadCocPdf(Project $project)
     {
+        $this->authorizeProjectAccess(request(), $project);
         if (! $this->isProjectCompleted($project)) {
             $this->markCocGenerated($project);
         }
@@ -802,6 +989,7 @@ class ProjectController extends Controller
 
     public function approveCoc(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $request->validate([
@@ -842,6 +1030,7 @@ class ProjectController extends Controller
 
     public function ntpStatus(Project $project): JsonResponse
     {
+        $this->authorizeProjectAccess(request(), $project);
         $ntpRecord = $project->ntps()->latest()->first();
 
         return response()->json($this->buildProjectNtpStatusPayload($project, $ntpRecord));
@@ -849,6 +1038,7 @@ class ProjectController extends Controller
 
     public function cocStatus(Project $project): JsonResponse
     {
+        $this->authorizeProjectAccess(request(), $project);
         $metadata = $project->metadata ?? [];
         $isApproved = data_get($metadata, 'coc.approval_status') === 'approved';
 
@@ -865,6 +1055,7 @@ class ProjectController extends Controller
 
     public function showNtpSubmission(Project $project): View
     {
+        $this->authorizeProjectAccess(request(), $project);
         $ntpRecord = $project->ntps()->latest()->firstOrFail();
         $project->loadMissing(['deal:id,deal_code', 'contact:id,first_name,last_name,email', 'company:id,company_name']);
         $contactName = trim(collect([$project->contact?->first_name, $project->contact?->last_name])->filter()->implode(' '))
@@ -900,9 +1091,6 @@ class ProjectController extends Controller
 
     public function submitClientNtp(Request $request, string $token): RedirectResponse
     {
-        $ntpRecord = $this->findNtpByClientToken($token);
-        abort_if($ntpRecord->client_access_expires_at && $ntpRecord->client_access_expires_at->isPast(), 403, 'This NTP link has expired.');
-
         $validated = $request->validate([
             'client_approval_name' => ['required', 'string', 'max:255'],
             'client_approval' => ['accepted'],
@@ -913,19 +1101,29 @@ class ProjectController extends Controller
             'client_attachment.required' => 'Please upload the signed NTP file before submitting.',
         ]);
 
-        if ($ntpRecord->client_attachment_path && Storage::disk('public')->exists($ntpRecord->client_attachment_path)) {
-            Storage::disk('public')->delete($ntpRecord->client_attachment_path);
-        }
+        DB::transaction(function () use ($request, $token, $validated): void {
+            $ntpRecord = ProjectNtp::query()
+                ->where('client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $ntpRecord->fill([
-            'client_response_status' => 'approved_to_proceed',
-            'client_approved_at' => now(),
-            'client_approved_name' => $validated['client_approval_name'],
-            'client_response_notes' => $validated['client_response_notes'] ?? null,
-            'client_attachment_path' => $request->file('client_attachment')->store("projects/{$ntpRecord->project_id}/ntp", 'public'),
-        ]);
-        $ntpRecord->save();
-        $this->markProjectInProgress($ntpRecord->project, 'Client signed NTP submitted');
+            abort_if($ntpRecord->client_access_expires_at && $ntpRecord->client_access_expires_at->isPast(), 403, 'This NTP link has expired.');
+            abort_if(in_array($ntpRecord->client_response_status, ['approved_to_proceed', 'approved'], true), 409, 'This NTP has already been approved.');
+
+            if ($ntpRecord->client_attachment_path && Storage::disk('public')->exists($ntpRecord->client_attachment_path)) {
+                Storage::disk('public')->delete($ntpRecord->client_attachment_path);
+            }
+
+            $ntpRecord->fill([
+                'client_response_status' => 'approved_to_proceed',
+                'client_approved_at' => now(),
+                'client_approved_name' => $validated['client_approval_name'],
+                'client_response_notes' => $validated['client_response_notes'] ?? null,
+                'client_attachment_path' => $request->file('client_attachment')->store("projects/{$ntpRecord->project_id}/ntp", 'public'),
+            ]);
+            $ntpRecord->save();
+            $this->markProjectInProgress($ntpRecord->project, 'Client signed NTP submitted');
+        });
 
         return redirect()
             ->route('project.ntp.client.show', ['token' => $token])
@@ -934,6 +1132,7 @@ class ProjectController extends Controller
 
     public function manualApproveNtp(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $ntpRecord = $project->ntps()->latest()->first()
@@ -995,13 +1194,6 @@ class ProjectController extends Controller
 
     public function submitClientCoc(Request $request, string $token): RedirectResponse
     {
-        $project = Project::query()
-            ->where('metadata->coc->client_access_token', $token)
-            ->firstOrFail();
-
-        $expiresAt = data_get($project->metadata ?? [], 'coc.client_access_expires_at');
-        abort_if($expiresAt && now()->isAfter($expiresAt), 403, 'This COC link has expired.');
-
         $validated = $request->validate([
             'client_approval_name' => ['required', 'string', 'max:255'],
             'client_approval' => ['accepted'],
@@ -1012,29 +1204,40 @@ class ProjectController extends Controller
             'client_attachment.required' => 'Please upload the signed COC file before submitting.',
         ]);
 
-        $metadata = (array) ($project->metadata ?? []);
-        $existingPath = data_get($metadata, 'coc.signed_attachment_path');
+        DB::transaction(function () use ($request, $token, $validated): void {
+            $project = Project::query()
+                ->where('metadata->coc->client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($existingPath && Storage::disk('public')->exists($existingPath)) {
-            Storage::disk('public')->delete($existingPath);
-        }
+            $expiresAt = data_get($project->metadata ?? [], 'coc.client_access_expires_at');
+            abort_if($expiresAt && now()->isAfter($expiresAt), 403, 'This COC link has expired.');
+            abort_if(data_get($project->metadata ?? [], 'coc.approval_status') === 'approved', 409, 'This COC has already been approved.');
 
-        $path = $request->file('client_attachment')->store("projects/{$project->id}/coc", 'public');
+            $metadata = (array) ($project->metadata ?? []);
+            $existingPath = data_get($metadata, 'coc.signed_attachment_path');
 
-        data_set($metadata, 'coc.generated_at', data_get($metadata, 'coc.generated_at') ?: now()->toDateTimeString());
-        data_set($metadata, 'coc.approval_status', 'approved');
-        data_set($metadata, 'coc.approved_at', now()->toDateTimeString());
-        data_set($metadata, 'coc.approved_by_name', $validated['client_approval_name']);
-        data_set($metadata, 'coc.approval_note', $validated['client_response_notes'] ?? null);
-        data_set($metadata, 'coc.signed_attachment_path', $path);
+            if ($existingPath && Storage::disk('public')->exists($existingPath)) {
+                Storage::disk('public')->delete($existingPath);
+            }
 
-        $project->forceFill([
-            'status' => 'Completed',
-            'current_phase' => 'Completed',
-            'current_step' => 'Completed',
-            'closed_at' => now(),
-            'metadata' => $metadata,
-        ])->save();
+            $path = $request->file('client_attachment')->store("projects/{$project->id}/coc", 'public');
+
+            data_set($metadata, 'coc.generated_at', data_get($metadata, 'coc.generated_at') ?: now()->toDateTimeString());
+            data_set($metadata, 'coc.approval_status', 'approved');
+            data_set($metadata, 'coc.approved_at', now()->toDateTimeString());
+            data_set($metadata, 'coc.approved_by_name', $validated['client_approval_name']);
+            data_set($metadata, 'coc.approval_note', $validated['client_response_notes'] ?? null);
+            data_set($metadata, 'coc.signed_attachment_path', $path);
+
+            $project->forceFill([
+                'status' => 'Completed',
+                'current_phase' => 'Completed',
+                'current_step' => 'Completed',
+                'closed_at' => now(),
+                'metadata' => $metadata,
+            ])->save();
+        });
 
         return redirect()
             ->route('project.coc.client.show', ['token' => $token])
@@ -1055,6 +1258,7 @@ class ProjectController extends Controller
 
     public function generateSowReport(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $this->validateSowPayload($request);
@@ -1091,6 +1295,7 @@ class ProjectController extends Controller
 
     public function showGeneratedReport(Project $project, ProjectSowReport $report): View
     {
+        $this->authorizeProjectAccess(request(), $project);
         abort_unless($report->project_id === $project->id, 404);
 
         $project->loadMissing(['deal:id,deal_code', 'company:id,company_name', 'contact:id,first_name,last_name']);
@@ -1104,6 +1309,7 @@ class ProjectController extends Controller
 
     public function getReportStatus(Project $project, ProjectSowReport $report): \Illuminate\Http\JsonResponse
     {
+        $this->authorizeProjectAccess(request(), $project);
         abort_unless($report->project_id === $project->id, 404);
 
         return response()->json([
@@ -1118,6 +1324,7 @@ class ProjectController extends Controller
 
     public function sendGeneratedReport(Project $project, ProjectSowReport $report, Request $request): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         abort_unless($report->project_id === $project->id, 404);
         $this->abortIfProjectCompleted($project);
 
@@ -1132,7 +1339,13 @@ class ProjectController extends Controller
         ]);
 
         $recipientEmail = trim((string) $validated['recipient_email']);
-        $this->sendSowReportClientLink($project, $report, $recipientEmail);
+        $sent = $this->sendSowReportClientLink($project, $report, $recipientEmail);
+
+        if (! $sent) {
+            return redirect()
+                ->route('project.report.preview', ['project' => $project->id, 'report' => $report->id])
+                ->with('error', "Failed to deliver SOW report link to {$recipientEmail}. Please check mail server settings.");
+        }
 
         return redirect()
             ->route('project.report.preview', ['project' => $project->id, 'report' => $report->id])
@@ -1141,6 +1354,7 @@ class ProjectController extends Controller
 
     public function storeSowTemplate(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         abort_if(! Schema::hasTable('form_templates'), 500, 'Templates table is not available.');
@@ -1175,6 +1389,7 @@ class ProjectController extends Controller
 
     public function bulkDestroyGeneratedReports(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $request->validate([
@@ -1225,9 +1440,6 @@ class ProjectController extends Controller
     {
         abort_unless($this->supportsProjectSowReportClientPortal(), 404);
 
-        $report = $this->findReportByClientToken($token);
-        abort_if($report->client_access_expires_at && $report->client_access_expires_at->isPast(), 403, 'This SOW report link has expired.');
-
         $validated = $request->validate([
             'client_approval_name' => ['required', 'string', 'max:255'],
             'client_approval' => ['accepted'],
@@ -1237,24 +1449,36 @@ class ProjectController extends Controller
             'client_approval.accepted' => 'Please confirm your approval before submitting.',
         ]);
 
-        if ($request->hasFile('client_attachment')) {
-            if ($report->client_attachment_path && Storage::disk('public')->exists($report->client_attachment_path)) {
-                Storage::disk('public')->delete($report->client_attachment_path);
+        [$project, $report] = DB::transaction(function () use ($request, $token, $validated): array {
+            $report = ProjectSowReport::query()
+                ->where('client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            abort_if($report->client_access_expires_at && $report->client_access_expires_at->isPast(), 403, 'This SOW report link has expired.');
+            abort_if(in_array($report->client_response_status, ['approved', 'approved_to_proceed'], true), 409, 'This SOW report has already been approved.');
+
+            if ($request->hasFile('client_attachment')) {
+                if ($report->client_attachment_path && Storage::disk('public')->exists($report->client_attachment_path)) {
+                    Storage::disk('public')->delete($report->client_attachment_path);
+                }
+
+                $report->client_attachment_path = $request->file('client_attachment')->store("projects/{$report->project_id}/reports", 'public');
             }
 
-            $report->client_attachment_path = $request->file('client_attachment')->store("projects/{$report->project_id}/reports", 'public');
-        }
+            $report->fill([
+                'client_response_status' => 'approved',
+                'client_approved_at' => now(),
+                'client_approved_name' => $validated['client_approval_name'],
+                'client_response_notes' => $validated['client_response_notes'] ?? null,
+                'client_confirmation_name' => $validated['client_approval_name'],
+            ]);
+            $report->save();
+            $project = $report->project()->firstOrFail();
+            $this->markProjectReadyForCompletion($project, 'Client approved SOW report');
 
-        $report->fill([
-            'client_response_status' => 'approved',
-            'client_approved_at' => now(),
-            'client_approved_name' => $validated['client_approval_name'],
-            'client_response_notes' => $validated['client_response_notes'] ?? null,
-            'client_confirmation_name' => $validated['client_approval_name'],
-        ]);
-        $report->save();
-        $project = $report->project()->firstOrFail();
-        $this->markProjectReadyForCompletion($project, 'Client approved SOW report');
+            return [$project, $report];
+        });
 
         $this->notifySowReportApproved($project, $report);
 
@@ -1265,6 +1489,7 @@ class ProjectController extends Controller
 
     public function manualApproveReport(Request $request, Project $project, ProjectSowReport $report): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         abort_unless($report->project_id === $project->id, 404);
         $this->abortIfProjectCompleted($project);
 
@@ -1312,6 +1537,7 @@ class ProjectController extends Controller
 
     public function updateReport(Request $request, Project $project): RedirectResponse
     {
+        $this->authorizeProjectAccess($request, $project);
         $this->abortIfProjectCompleted($project);
 
         $validated = $request->validate([
@@ -1718,21 +1944,43 @@ class ProjectController extends Controller
 
     private function buildKycRequirementsPayload(Request $request, Project $project, array $existing = []): array
     {
-        $buildGroup = function (string $prefix) use ($request): array {
+        $canConfigure = $this->canReviewStart($request);
+        $buildGroup = function (string $prefix) use ($request, $existing, $canConfigure): array {
             $labels = (array) $request->input("kyc_{$prefix}_label", []);
             $statuses = (array) $request->input("kyc_{$prefix}_status", []);
-
-            return collect($labels)->map(function ($label, $index) use ($statuses) {
+            $existingRows = collect($existing[$prefix] ?? [])
+                ->filter(fn ($row) => is_array($row) && filled($row['label'] ?? null))
+                ->keyBy(fn ($row) => mb_strtolower(trim((string) $row['label'])));
+            $submittedStatuses = collect($labels)->mapWithKeys(function ($label, $index) use ($statuses) {
                 $clean = trim((string) $label);
-                if ($clean === '') {
-                    return null;
-                }
+                return $clean === '' ? [] : [mb_strtolower($clean) => in_array($statuses[$index] ?? 'pending', ['provided', 'pending'], true) ? (string) ($statuses[$index] ?? 'pending') : 'pending'];
+            });
+            $assignmentWasSubmitted = $canConfigure && $request->exists("kyc_{$prefix}_assigned_labels");
+            $assignedLabels = $assignmentWasSubmitted
+                ? collect((array) $request->input("kyc_{$prefix}_assigned_labels", []))
+                    ->merge((array) $request->input("kyc_{$prefix}_custom_labels", []))
+                    ->map(fn ($label) => trim((string) $label))
+                    ->filter()
+                    ->unique(fn ($label) => mb_strtolower($label))
+                    ->values()
+                : $existingRows->filter(fn ($row) => (bool) ($row['required'] ?? false))->pluck('label');
+            $allLabels = $existingRows->pluck('label')
+                ->merge($labels)
+                ->merge($assignmentWasSubmitted ? $assignedLabels : [])
+                ->map(fn ($label) => trim((string) $label))
+                ->filter()
+                ->unique(fn ($label) => mb_strtolower($label))
+                ->values();
 
+            return $allLabels->map(function ($label) use ($existingRows, $submittedStatuses, $assignedLabels) {
+                $key = mb_strtolower($label);
+                $prior = (array) ($existingRows[$key] ?? []);
                 return [
-                    'label' => $clean,
-                    'status' => in_array($statuses[$index] ?? 'pending', ['provided', 'pending'], true) ? (string) $statuses[$index] : 'pending',
+                    'label' => $label,
+                    'status' => $submittedStatuses[$key] ?? (in_array(($prior['status'] ?? 'pending'), ['provided', 'pending'], true) ? $prior['status'] : 'pending'),
+                    'required' => $assignedLabels->contains(fn ($assigned) => mb_strtolower($assigned) === $key),
                 ];
-            })->filter()->values()->all();
+            })->all();
         };
 
         $organizationType = strtolower(trim((string) ($existing['organization_type'] ?? '')));
@@ -1740,11 +1988,35 @@ class ProjectController extends Controller
             $organizationType = $this->resolveStartOrganizationType($project);
         }
 
-        return [
+        $payload = [
             'organization_type' => $organizationType === '' ? 'unknown' : $organizationType,
             'sole' => $buildGroup('sole'),
+            'individual' => $buildGroup('individual'),
             'juridical' => $buildGroup('juridical'),
         ];
+
+        $history = (array) ($existing['assignment_history'] ?? []);
+        $previousAssignment = collect(['sole', 'individual', 'juridical'])->mapWithKeys(fn ($group) => [
+            $group => collect($existing[$group] ?? [])->filter(fn ($row) => is_array($row) && (bool) ($row['required'] ?? false))
+                ->pluck('label')->map(fn ($label) => mb_strtolower(trim((string) $label)))->sort()->values()->all(),
+        ])->all();
+        $currentAssignment = collect(['sole', 'individual', 'juridical'])->mapWithKeys(fn ($group) => [
+            $group => collect($payload[$group])->filter(fn ($row) => $row['required'])
+                ->pluck('label')->map(fn ($label) => mb_strtolower(trim((string) $label)))->sort()->values()->all(),
+        ])->all();
+        if ($canConfigure && ($request->exists('kyc_sole_assigned_labels') || $request->exists('kyc_individual_assigned_labels') || $request->exists('kyc_juridical_assigned_labels'))
+            && $previousAssignment !== $currentAssignment) {
+            $history[] = [
+                'updated_at' => now()->toIso8601String(),
+                'updated_by_id' => $request->user()?->id,
+                'updated_by' => $request->user()?->name,
+                'organization_type' => $payload['organization_type'],
+                'requirements' => $currentAssignment,
+            ];
+        }
+        $payload['assignment_history'] = $history;
+
+        return $payload;
     }
 
     private function validateStartPayload(Request $request): array
@@ -1761,10 +2033,26 @@ class ProjectController extends Controller
             'kyc_sole_label.*' => ['nullable', 'string', 'max:255'],
             'kyc_sole_status' => ['nullable', 'array'],
             'kyc_sole_status.*' => ['nullable', 'in:provided,pending'],
+            'kyc_sole_assigned_labels' => ['sometimes', 'array'],
+            'kyc_sole_assigned_labels.*' => ['nullable', 'string', 'max:255'],
+            'kyc_sole_custom_labels' => ['sometimes', 'array'],
+            'kyc_sole_custom_labels.*' => ['nullable', 'string', 'max:255'],
+            'kyc_individual_label' => ['nullable', 'array'],
+            'kyc_individual_label.*' => ['nullable', 'string', 'max:255'],
+            'kyc_individual_status' => ['nullable', 'array'],
+            'kyc_individual_status.*' => ['nullable', 'in:provided,pending'],
+            'kyc_individual_assigned_labels' => ['sometimes', 'array'],
+            'kyc_individual_assigned_labels.*' => ['nullable', 'string', 'max:255'],
+            'kyc_individual_custom_labels' => ['sometimes', 'array'],
+            'kyc_individual_custom_labels.*' => ['nullable', 'string', 'max:255'],
             'kyc_juridical_label' => ['nullable', 'array'],
             'kyc_juridical_label.*' => ['nullable', 'string', 'max:255'],
             'kyc_juridical_status' => ['nullable', 'array'],
             'kyc_juridical_status.*' => ['nullable', 'in:provided,pending'],
+            'kyc_juridical_assigned_labels' => ['sometimes', 'array'],
+            'kyc_juridical_assigned_labels.*' => ['nullable', 'string', 'max:255'],
+            'kyc_juridical_custom_labels' => ['sometimes', 'array'],
+            'kyc_juridical_custom_labels.*' => ['nullable', 'string', 'max:255'],
             'engagement_requirement' => ['nullable', 'array'],
             'engagement_requirement.*' => ['nullable', 'string', 'max:255'],
             'engagement_notes' => ['nullable', 'array'],
@@ -1834,6 +2122,37 @@ class ProjectController extends Controller
         $start->project_id = $project->id;
         $start->save();
 
+        // Dispatch Targeted Notifications to Assigned User(s) ONLY
+        $assignedUsers = collect();
+        if (!empty($start->engagement_requirements)) {
+            foreach ($start->engagement_requirements as $reqRow) {
+                if (!empty($reqRow['assigned_to'])) {
+                    $assignedUsers->push($reqRow['assigned_to']);
+                }
+            }
+        }
+        if (!empty($validated['clearance_assigned_team_lead'])) {
+            $assignedUsers->push($validated['clearance_assigned_team_lead']);
+        }
+        if (!empty($validated['clearance_lead_associate_assigned'])) {
+            $assignedUsers->push($validated['clearance_lead_associate_assigned']);
+        }
+
+        $assignedUsers = $assignedUsers->filter()->unique()->values();
+
+        if ($assignedUsers->isNotEmpty()) {
+            \App\Services\TargetedNotificationService::notifyAssignedUsers(
+                $assignedUsers,
+                "New START Assignment",
+                "You have been assigned a START engagement task for Project {$project->project_code} ({$project->project_name}).",
+                route('project.show', ['project' => $project->id]),
+                'START Workflow',
+                'fa-tasks',
+                'Open START',
+                auth()->id()
+            );
+        }
+
         return $start;
     }
 
@@ -1865,7 +2184,21 @@ class ProjectController extends Controller
             return;
         }
 
-        $payload = ['stage' => $stageName];
+        if ($stageName === 'Activation') {
+            $startReady = method_exists($deal, 'isStartCompleted')
+                ? $deal->isStartCompleted()
+                : (! $project->isShell() && $project->starts()->whereIn('status', ['approved', 'completed', 'active'])->exists());
+            if (! $startReady) {
+                return;
+            }
+        }
+
+        $oldStage = (string) ($deal->pipeline_stage ?: $deal->stage ?: 'Inquiry');
+        if (in_array($oldStage, ['Closed Won', 'Closed Lost'], true) || $oldStage === $stageName) {
+            return;
+        }
+
+        $payload = ['stage' => $stageName, 'pipeline_stage' => $stageName];
 
         if (Schema::hasTable('deal_stages') && Schema::hasColumn('deals', 'stage_id')) {
             $stage = DealStage::query()
@@ -1878,6 +2211,26 @@ class ProjectController extends Controller
         }
 
         $deal->forceFill($payload)->save();
+        if (class_exists(\App\Services\DealHistoryService::class)) {
+            app(\App\Services\DealHistoryService::class)->logStageChanged(
+                $deal,
+                $oldStage,
+                $stageName,
+                'START completion advanced the deal to Activation.'
+            );
+        } elseif (Schema::hasTable('deal_histories')) {
+            $actor = auth()->user();
+            \App\Models\DealHistory::create([
+                'deal_id' => $deal->id,
+                'user_id' => $actor?->id,
+                'user_name' => $actor?->name ?: 'System',
+                'activity_type' => \App\Models\DealHistory::TYPE_STAGE_CHANGED,
+                'title' => "Stage changed to {$stageName}",
+                'description' => 'START completion advanced the deal to Activation.',
+                'old_stage' => $oldStage,
+                'new_stage' => $stageName,
+            ]);
+        }
     }
 
     private function resolveCurrentStart(Project $project): ?ProjectStart
@@ -2009,10 +2362,15 @@ class ProjectController extends Controller
 
     private function buildProjectDocumentPayload(Project $project): array
     {
+        $dealColumns = 'deal:id,deal_code,engagement_type,prepared_by,referred_closed_by,assigned_consultant,internal_sales_marketing,assigned_associate,internal_finance';
+        if (Schema::hasColumn('deals', 'client_kyc_requirements')) {
+            $dealColumns .= ',client_kyc_requirements';
+        }
+
         $project->load([
-            'deal:id,deal_code,engagement_type,prepared_by,referred_closed_by,assigned_consultant,internal_sales_marketing,assigned_associate,internal_finance',
-            'contact:id,first_name,last_name,email,phone,company_name,referred_by',
-            'company.primaryContact:id,first_name,middle_name,last_name,email,phone,company_name,cif_status,organization_type,business_type_organization,ownership_flag,foreign_business_nature',
+            $dealColumns,
+            'contact:id,first_name,last_name,email,phone,company_name,customer_type,referred_by',
+            'company.primaryContact:id,first_name,middle_name,last_name,email,phone,company_name,customer_type,cif_status,organization_type,business_type_organization,ownership_flag,foreign_business_nature',
             'company.latestBif',
             'starts' => fn ($query) => $query->latest(),
             'sows' => fn ($query) => $query->latest(),
@@ -2021,7 +2379,38 @@ class ProjectController extends Controller
         ]);
 
         $start = $this->resolveCurrentStart($project);
-        if ($start) {
+        if ($start && $project->deal && Schema::hasColumn('deals', 'client_kyc_requirements')) {
+            $kyc = (array) ($start->kyc_requirements ?? []);
+            $assignment = (array) ($project->deal->client_kyc_requirements ?? []);
+            $group = match ((string) ($kyc['organization_type'] ?? '')) {
+                'sole', 'sole_proprietorship' => 'sole',
+                'individual' => 'individual',
+                default => 'juridical',
+            };
+            $assigned = collect($assignment[$group] ?? [])
+                ->merge((array) data_get($assignment, "custom.{$group}", []))
+                ->map(fn ($item) => mb_strtolower(trim((string) (is_array($item) ? ($item['label'] ?? '') : $item))))
+                ->filter()
+                ->unique()
+                ->values();
+            $rows = collect($kyc[$group] ?? []);
+            $known = $rows->map(fn ($row) => mb_strtolower(trim((string) data_get($row, 'label', ''))));
+            foreach ((array) data_get($assignment, "custom.{$group}", []) as $custom) {
+                $label = trim((string) (is_array($custom) ? ($custom['label'] ?? '') : $custom));
+                if ($label !== '' && ! $known->contains(mb_strtolower($label))) {
+                    $rows->push(['label' => $label, 'status' => 'pending', 'required' => true, 'custom' => true]);
+                    $known->push(mb_strtolower($label));
+                }
+            }
+            $kyc[$group] = $rows->map(function ($row) use ($assigned) {
+                if (is_array($row) && filled($row['label'] ?? null)) {
+                    $row['required'] = $assigned->contains(mb_strtolower(trim((string) $row['label'])));
+                }
+                return $row;
+            })->values()->all();
+            $start->kyc_requirements = $kyc;
+        }
+        if ($start && empty($start->kyc_requirements)) {
             $start->kyc_requirements = $this->defaultStartKycRequirementsForProject($project);
         }
 
@@ -2154,10 +2543,27 @@ class ProjectController extends Controller
             $juridical[] = ['label' => 'If Foreign Signatory/Director: Valid Visa / ACR I-Card', 'status' => $status($contactDocs['visa_or_acr'])];
         }
 
+        $individual = [
+            ['label' => 'Client Contact Form', 'status' => $status((bool) $project->contact_id)],
+            ['label' => 'Client Information Form', 'status' => $status($contactApproved)],
+            ['label' => '2 Valid Government IDs', 'status' => $status($contactDocs['two_valid_ids'])],
+            ['label' => 'TIN ID', 'status' => $status($contactDocs['tin_proof'])],
+        ];
+        if ($showForeignRows) {
+            $individual[] = ['label' => 'If Foreigner: Passport (Bio Page)', 'status' => $status($contactDocs['passport_proof'])];
+            $individual[] = ['label' => 'If Foreigner: Valid Visa / ACR I-Card', 'status' => $status($contactDocs['visa_or_acr'])];
+        }
+
+        $unassigned = fn (array $items): array => collect($items)
+            ->map(fn ($item) => is_array($item) ? ($item + ['required' => false]) : $item)
+            ->values()
+            ->all();
+
         return [
             'organization_type' => $organization,
-            'sole' => $organization === 'sole_proprietorship' ? $sole : [],
-            'juridical' => $this->isJuridicalOrganization($organization) ? $juridical : [],
+            'sole' => $organization === 'sole_proprietorship' ? $unassigned($sole) : [],
+            'individual' => $organization === 'individual' ? $unassigned($individual) : [],
+            'juridical' => $this->isJuridicalOrganization($organization) ? $unassigned($juridical) : [],
         ];
     }
 
@@ -2171,6 +2577,10 @@ class ProjectController extends Controller
             ?: $contact?->business_type_organization
             ?: $contact?->organization_type
             ?: '')));
+
+        if ($organization === '' && strtolower((string) ($project->deal?->customer_type ?: ($contact?->customer_type ?? ''))) === 'individual') {
+            return 'individual';
+        }
 
         if ($organization === '' && $company) {
             return 'corporation';
@@ -2609,10 +3019,15 @@ class ProjectController extends Controller
 
         return Deal::query()
             ->with(['contact:id,first_name,middle_name,last_name,email,phone,company_name,company_address,position'])
-            ->whereDoesntHave('projects')
+            ->whereDoesntHave('projects', function ($query): void {
+                $query->where(function ($workspaceQuery): void {
+                    $workspaceQuery
+                        ->whereNull('engagement_type')
+                        ->orWhereRaw('LOWER(engagement_type) NOT LIKE ?', ['%regular%']);
+                });
+            })
             ->latest()
             ->get()
-            ->filter(fn (Deal $deal): bool => Str::contains(Str::lower(trim((string) $deal->engagement_type)), ['project', 'hybrid']))
             ->map(function (Deal $deal): array {
                 $contact = $deal->contact;
                 $clientName = trim(collect([
@@ -2856,6 +3271,23 @@ class ProjectController extends Controller
         return $areas->unique()->values()->all();
     }
 
+    private function authorizeProjectAccess(Request $request, ?Project $project = null): void
+    {
+        $user = $request->user();
+        abort_unless(
+            $user && ($user->isSuperAdmin() || $user->isAdmin() || $user->hasPermission('access_project')),
+            403,
+            'Unauthorized access to Project Operations.'
+        );
+
+        if ($project !== null) {
+            $type = Str::lower(trim((string) $project->engagement_type));
+            $isRegular = str_contains($type, 'regular') && ! str_contains($type, 'hybrid');
+            $isHybrid = str_contains($type, 'hybrid');
+            abort_if($isRegular || $isHybrid, 404);
+        }
+    }
+
     private function resolveProjectClientEmail(Project $project): ?string
     {
         $project->loadMissing([
@@ -2867,7 +3299,11 @@ class ProjectController extends Controller
             ?: $project->company?->primaryContact?->email
             ?: ''));
 
-        return $email !== '' ? $email : null;
+        try {
+            return EmailNotificationService::validateRecipient($email);
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function projectAutoReportSettings(Project $project, string $key): array
@@ -2896,8 +3332,15 @@ class ProjectController extends Controller
         ]);
     }
 
-    private function sendSowReportClientLink(Project $project, ProjectSowReport $report, string $recipientEmail): void
+    private function sendSowReportClientLink(Project $project, ProjectSowReport $report, string $recipientEmail): bool
     {
+        try {
+            $validatedEmail = EmailNotificationService::validateRecipient($recipientEmail);
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Cannot send SOW report client link: Invalid recipient email '{$recipientEmail}'. " . $e->getMessage());
+            return false;
+        }
+
         $project->loadMissing([
             'deal:id,deal_code',
             'contact:id,first_name,last_name,email',
@@ -2913,7 +3356,7 @@ class ProjectController extends Controller
         $report->fill([
             'client_access_token' => $token,
             'client_access_expires_at' => $expiresAt,
-            'client_form_sent_to_email' => $recipientEmail,
+            'client_form_sent_to_email' => $validatedEmail,
             'client_form_sent_at' => now(),
         ]);
         $report->save();
@@ -2926,19 +3369,21 @@ class ProjectController extends Controller
             'expiresAt' => $expiresAt,
         ])->render();
 
-        Mail::html($emailHtml, function ($message) use ($recipientEmail, $project, $report) {
-            $message
-                ->from(config('mail.from.address'), 'John Kelly & Company')
-                ->to($recipientEmail)
-                ->subject("SOW Report Approval for {$project->name} ({$report->report_number})");
-        });
+        $result = app(EmailNotificationService::class)->sendHtml(
+            recipientEmail: $validatedEmail,
+            subject: "SOW Report Approval for {$project->name} ({$report->report_number})",
+            htmlContent: $emailHtml
+        );
+
+        return $result['success'];
     }
 
     private function notifySowReportApproved(Project $project, ProjectSowReport $report): void
     {
-        $recipientEmail = env('PROJECT_NOTIFICATION_EMAIL');
-        
-        if (! $recipientEmail) {
+        $rawEmail = env('PROJECT_NOTIFICATION_EMAIL');
+        try {
+            $recipientEmail = EmailNotificationService::validateRecipient($rawEmail);
+        } catch (Throwable) {
             return;
         }
 
@@ -2950,12 +3395,11 @@ class ProjectController extends Controller
             'internalUrl' => $internalUrl,
         ])->render();
 
-        Mail::html($emailHtml, function ($message) use ($recipientEmail, $project, $report) {
-            $message
-                ->from(config('mail.from.address'), 'John Kelly & Company')
-                ->to($recipientEmail)
-                ->subject("Client Approved: SOW Report for {$project->name} ({$report->report_number})");
-        });
+        app(EmailNotificationService::class)->sendHtml(
+            recipientEmail: $recipientEmail,
+            subject: "Client Approved: SOW Report for {$project->name} ({$report->report_number})",
+            htmlContent: $emailHtml
+        );
     }
 
     private function findReportByClientToken(string $token): ProjectSowReport
@@ -3030,8 +3474,15 @@ class ProjectController extends Controller
         return $ntpRecord->fresh();
     }
 
-    private function sendNtpClientLink(Project $project, ProjectNtp $ntpRecord, string $recipientEmail): void
+    private function sendNtpClientLink(Project $project, ProjectNtp $ntpRecord, string $recipientEmail): bool
     {
+        try {
+            $validatedEmail = EmailNotificationService::validateRecipient($recipientEmail);
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Cannot send Project NTP client link: Invalid recipient email '{$recipientEmail}'. " . $e->getMessage());
+            return false;
+        }
+
         $token = Str::random(64);
         $expiresAt = now()->addDays(self::CLIENT_LINK_TTL_DAYS);
         $clientUrl = route('project.ntp.client.show', ['token' => $token]);
@@ -3040,7 +3491,7 @@ class ProjectController extends Controller
         $ntpRecord->fill([
             'client_access_token' => $token,
             'client_access_expires_at' => $expiresAt,
-            'client_form_sent_to_email' => $recipientEmail,
+            'client_form_sent_to_email' => $validatedEmail,
             'client_form_sent_at' => now(),
         ]);
         $ntpRecord->save();
@@ -3053,16 +3504,24 @@ class ProjectController extends Controller
             'expiresAt' => $expiresAt,
         ])->render();
 
-        Mail::html($emailHtml, function ($message) use ($recipientEmail, $project, $ntpRecord) {
-            $message
-                ->from(config('mail.from.address'), 'John Kelly & Company')
-                ->to($recipientEmail)
-                ->subject("Notice To Proceed for {$project->name} ({$ntpRecord->ntp_number})");
-        });
+        $result = app(EmailNotificationService::class)->sendHtml(
+            recipientEmail: $validatedEmail,
+            subject: "Notice To Proceed for {$project->name} ({$ntpRecord->ntp_number})",
+            htmlContent: $emailHtml
+        );
+
+        return $result['success'];
     }
 
-    private function sendCocClientLink(Project $project, string $recipientEmail): void
+    private function sendCocClientLink(Project $project, string $recipientEmail): bool
     {
+        try {
+            $validatedEmail = EmailNotificationService::validateRecipient($recipientEmail);
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Cannot send Project COC client link: Invalid recipient email '{$recipientEmail}'. " . $e->getMessage());
+            return false;
+        }
+
         $token = Str::random(64);
         $expiresAt = now()->addDays(self::CLIENT_LINK_TTL_DAYS);
         $clientUrl = route('project.coc.client.show', ['token' => $token]);
@@ -3072,7 +3531,7 @@ class ProjectController extends Controller
         $metadata = (array) ($project->metadata ?? []);
         data_set($metadata, 'coc.client_access_token', $token);
         data_set($metadata, 'coc.client_access_expires_at', $expiresAt->toDateTimeString());
-        data_set($metadata, 'coc.client_form_sent_to_email', $recipientEmail);
+        data_set($metadata, 'coc.client_form_sent_to_email', $validatedEmail);
         data_set($metadata, 'coc.client_form_sent_at', now()->toDateTimeString());
 
         $project->forceFill(['metadata' => $metadata])->save();
@@ -3084,12 +3543,13 @@ class ProjectController extends Controller
             'expiresAt' => $expiresAt,
         ])->render();
 
-        Mail::html($emailHtml, function ($message) use ($recipientEmail, $project) {
-            $message
-                ->from(config('mail.from.address'), 'John Kelly & Company')
-                ->to($recipientEmail)
-                ->subject('Certificate of Completion: '.($project->project_code ?: 'Project').' - '.($project->business_name ?: 'Business'));
-        });
+        $result = app(EmailNotificationService::class)->sendHtml(
+            recipientEmail: $validatedEmail,
+            subject: 'Certificate of Completion: '.($project->project_code ?: 'Project').' - '.($project->business_name ?: 'Business'),
+            htmlContent: $emailHtml
+        );
+
+        return $result['success'];
     }
 
     private function findNtpByClientToken(string $token): ProjectNtp
@@ -3099,7 +3559,7 @@ class ProjectController extends Controller
             ->firstOrFail();
     }
 
-    private function downloadNtpPdfFromRecord(ProjectNtp $ntpRecord, string $folderPrefix): RedirectResponse
+    private function downloadNtpPdfFromRecord(ProjectNtp $ntpRecord, string $folderPrefix): \Symfony\Component\HttpFoundation\Response
     {
         $ntp = $ntpRecord->payload ?? [];
         $ntp['ntp_no'] = $ntpRecord->ntp_number;
@@ -3108,7 +3568,9 @@ class ProjectController extends Controller
 
         abort_unless($pdfPath && Storage::disk('public')->exists($pdfPath), 500, 'Unable to generate NTP PDF preview.');
 
-        return redirect()->route('uploads.show', ['path' => $pdfPath, 'download' => 1]);
+        return Storage::disk('public')->download($pdfPath, basename($pdfPath), [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     private function stringifySelectedValues(array $selected, array $custom, string $customPrefix, array $ignored = []): ?string
@@ -3151,6 +3613,7 @@ class ProjectController extends Controller
 
                 return [
                     'id' => $employee->id,
+                    'name' => $label,
                     'label' => $label,
                     'position' => $employee->position,
                     'employee_code' => $employee->employee_code,
@@ -3181,6 +3644,30 @@ class ProjectController extends Controller
         return filled($employee?->full_name) ? $employee->full_name : ($user->name ?: null);
     }
 
+    public function toggleTask(Request $request, Project $project): \Illuminate\Http\JsonResponse
+    {
+        $this->authorizeProjectAccess($request, $project);
+        $scopeType = $request->input('scope_type', 'within'); // 'within' or 'out'
+        $index = (int) $request->input('index');
+        $status = $request->input('status', 'Completed');
+
+        $sow = $project->sows()->latest()->first();
+        if (! $sow) {
+            return response()->json(['success' => false, 'message' => 'SOW not found.'], 404);
+        }
+
+        $itemsKey = $scopeType === 'out' ? 'out_of_scope_items' : 'within_scope_items';
+        $items = (array) ($sow->$itemsKey ?? []);
+
+        if (isset($items[$index])) {
+            $items[$index]['status'] = $status;
+            $sow->update([$itemsKey => $items]);
+            return response()->json(['success' => true, 'status' => $status]);
+        }
+
+        return response()->json(['success' => false, 'message' => 'Item not found.'], 404);
+    }
+
     private function canReviewStart(Request $request): bool
     {
         $user = $request->user();
@@ -3190,3 +3677,4 @@ class ProjectController extends Controller
             && ($user->hasPermission('access_admin_dashboard') || $user->hasPermission('approve_townhall'));
     }
 }
+
