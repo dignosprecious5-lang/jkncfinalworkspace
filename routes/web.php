@@ -655,12 +655,16 @@ Route::middleware(['auth', 'prevent-back-history', \App\Http\Middleware\EnsurePa
     Route::delete('/regular/bulk-delete', [RegularController::class, 'bulkDelete'])->name('regular.bulk-delete');
     Route::post('/regular/manual', [RegularController::class, 'storeManual'])->name('regular.manual.store');
     Route::get('/regular/{regular}', [RegularController::class, 'show'])->name('regular.show');
+    Route::post('/regular/{regular}/cancel', [RegularController::class, 'cancel'])->name('regular.cancel');
+    Route::post('/regular/{regular}/cycle/advance', [RegularController::class, 'advanceCycle'])->name('regular.cycle.advance');
+    Route::post('/regular/{regular}/task/toggle', [RegularController::class, 'toggleTask'])->name('regular.task.toggle');
     Route::post('/regular/{regular}/rsat', [RegularController::class, 'updateRsat'])->name('regular.rsat.update');
     Route::post('/regular/{regular}/rsat/manual-approve', [RegularController::class, 'manualApproveRsat'])->name('regular.rsat.manual-approve');
     Route::post('/regular/{regular}/rsat/auto-report-settings', [RegularController::class, 'updateRsatAutoReportSettings'])->name('regular.rsat.auto-settings');
     Route::post('/regular/{regular}/rsat/templates', [RegularController::class, 'storeRsatTemplate'])->name('regular.rsat.templates.store');
     Route::post('/regular/{regular}/report/generate', [RegularController::class, 'generateReport'])->name('regular.report.generate');
     Route::get('/regular/{regular}/report/{report}', [RegularController::class, 'showGeneratedReport'])->name('regular.report.preview');
+    Route::get('/regular/{regular}/report/{report}/download', [RegularController::class, 'downloadReportPdf'])->name('regular.report.download');
     Route::post('/regular/{regular}/report/{report}/send', [RegularController::class, 'sendGeneratedReport'])->name('regular.report.send');
     Route::post('/regular/{regular}/report/{report}/manual-approve', [RegularController::class, 'manualApproveReport'])->name('regular.report.manual-approve');
     Route::delete('/regular/{regular}/report/bulk-delete', [RegularController::class, 'bulkDestroyGeneratedReports'])->name('regular.report.bulk-delete');

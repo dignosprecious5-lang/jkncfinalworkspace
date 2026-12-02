@@ -123,16 +123,32 @@
         .rsat-meta-grid, .rsat-approval-grid, .rsat-footer-grid, .rsat-client-row { grid-template-columns: 1fr; }
         .rsat-title { text-align: left; }
     }
+    @media print {
+        body { background: #fff !important; }
+        .rsat-workspace { background: #fff !important; padding: 0 !important; }
+        .no-print, .rsat-top-card, form, .delivery-card { display: none !important; }
+        .rsat-sheet { border: none !important; box-shadow: none !important; padding: 0 !important; }
+    }
 </style>
 
 <div class="rsat-workspace p-6">
     <div class="mx-auto max-w-[1320px] space-y-4">
-        <div class="rsat-top-card rounded-2xl px-5 py-4 text-sm text-gray-600">
-            <a href="{{ route('regular.show', ['regular' => $regular->id, 'tab' => 'report']) }}" class="hover:text-blue-700"><i class="fas fa-arrow-left mr-1"></i>RSAT Reports</a>
-            <span class="mx-1">/</span><span class="font-medium text-gray-900">{{ $report->report_number ?: 'Preview' }}</span>
+        <div class="rsat-top-card rounded-2xl px-5 py-4 text-sm text-gray-600 flex items-center justify-between no-print">
+            <div>
+                <a href="{{ route('regular.show', ['regular' => $regular->id, 'tab' => 'report']) }}" class="hover:text-blue-700"><i class="fas fa-arrow-left mr-1"></i>RSAT Reports</a>
+                <span class="mx-1">/</span><span class="font-medium text-gray-900">{{ $report->report_number ?: 'Preview' }}</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm transition">
+                    <i class="fas fa-print"></i> Print
+                </button>
+                <a href="{{ route('regular.report.download', ['regular' => $regular->id, 'report' => $report->id]) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 shadow-sm transition">
+                    <i class="fas fa-download"></i> Download PDF
+                </a>
+            </div>
         </div>
 
-        <div class="rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm">
+        <div class="delivery-card rounded-2xl border border-slate-200 bg-white px-5 py-5 shadow-sm no-print">
             @if ($regularLocked)
                 <div class="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
                     This completed regular engagement report is view-only.
