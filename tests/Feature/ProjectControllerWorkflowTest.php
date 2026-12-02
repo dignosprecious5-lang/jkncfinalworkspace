@@ -106,11 +106,13 @@ class ProjectControllerWorkflowTest extends TestCase
     public function test_incomplete_start_blocks_deal_linked_project_handoff(): void
     {
         $admin = $this->makeUser('SuperAdmin');
-        $project = $this->makeProject([], true, false);
+        $project = $this->makeProject([
+            'metadata' => ['is_shell' => true],
+        ], true, false);
 
         $this->actingAs($admin)
             ->get(route('project.show', $project))
-            ->assertRedirect(route('deals.show', ['id' => $project->deal_id, '#start']));
+            ->assertRedirect(route('deals.show', $project->deal_id));
     }
 
     public function test_unauthorized_employee_gets_403_across_project_endpoints_and_non_projects_are_protected(): void

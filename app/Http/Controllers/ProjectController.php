@@ -547,17 +547,15 @@ class ProjectController extends Controller
     {
         $this->authorizeProjectAccess($request, $project);
 
-        $startCompleted = false;
-        if ($project->deal_id && $project->deal) {
-            $startCompleted = method_exists($project->deal, 'isStartCompleted')
-                ? $project->deal->isStartCompleted()
-                : (! $project->isShell() && $project->starts()->whereIn('status', ['approved', 'completed', 'active'])->exists());
-        }
+        $dealRequiresStart = $project->deal_id
+            && $project->deal
+            && method_exists($project->deal, 'isStartCompleted')
+            && ! $project->deal->isStartCompleted();
 
-        if ($project->isShell() || ($project->deal_id && $project->deal && ! $startCompleted)) {
-            return $project->deal_id 
-                ? redirect()->route('deals.show', ['id' => $project->deal_id, '#start'])->with('error', 'Please complete the START workflow before accessing Engagement.')
-                : redirect()->route('project.index')->with('error', 'Please complete the START workflow before accessing Engagement.');
+        if ($project->isShell() || $dealRequiresStart) {
+            return $project->deal_id
+                ? redirect()->route('deals.show', $project->deal_id)->with('error', 'Workspace is currently pending START form approval.')
+                : redirect()->route('project.index')->with('error', 'Workspace is currently pending START form approval.');
         }
 
         $project = $this->normalizeProjectCompletionState($project);
