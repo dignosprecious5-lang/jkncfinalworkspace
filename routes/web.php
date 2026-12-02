@@ -873,6 +873,7 @@ Route::middleware(['auth', 'prevent-back-history', \App\Http\Middleware\EnsurePa
 
     Route::get('/company/{company}/projects', [CompanyController::class, 'projects'])->name('company.projects');
     Route::get('/company/{company}/regular', [CompanyController::class, 'regular'])->name('company.regular');
+    Route::get('/company/{company}/records', [CompanyController::class, 'records'])->name('company.records');
 
     Route::get('/company/{company}/products', [CompanyProductController::class, 'index'])->name('company.products');
     Route::post('/company/{company}/products/link', [CompanyProductController::class, 'link'])->name('company.products.link');

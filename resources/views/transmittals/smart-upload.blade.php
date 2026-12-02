@@ -958,7 +958,7 @@
             <div class="panel-section-title">
                 <div>
                     <h2>Upload Documents</h2>
-                    <p>Select multiple files, drag and drop documents, capture a photo, or choose from Document Management.</p>
+                    <p>Select multiple files, drag and drop documents, capture a photo, or choose from Record Management.</p>
                 </div>
 
                 <div class="smart-toolbar">
@@ -969,7 +969,7 @@
                         Take a Photo
                     </button>
                     <button type="button" class="btn-toolbar btn-toolbar-purple" id="btn-docmgmt-trigger">
-                        Document Management
+                        Record Management
                     </button>
                     <button type="button" class="btn-toolbar btn-toolbar-outline" id="btn-reanalyze" style="display: none;">
                         Re-analyze OCR
@@ -1273,11 +1273,11 @@
     </div>
 </div>
 
-{{-- MODAL 2: DOCUMENT MANAGEMENT PICKER --}}
+{{-- MODAL 2: RECORD MANAGEMENT PICKER --}}
 <div class="smart-modal-backdrop" id="docmgmt-modal" style="display: none;">
-    <div class="smart-modal" style="max-width: 750px;">
+    <div class="smart-modal" style="max-width: 960px; width: 95%;">
         <div class="smart-modal-header">
-            <h3>Select from Document Management</h3>
+            <h3>Select from Record Management</h3>
             <button type="button" class="btn-remove-file" id="btn-close-docmgmt">&times;</button>
         </div>
         <div class="smart-modal-body">
@@ -1286,36 +1286,67 @@
                     type="text"
                     id="docmgmt-search"
                     class="field-input"
-                    placeholder="Search documents by name, category, or TRN..."
+                    placeholder="Search records by Record ID, title, filename, company, classification, or index..."
                 >
             </div>
 
-            <div style="max-height: 320px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
+            <div style="max-height: 380px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
                 <table class="items-table" id="docmgmt-table">
                     <thead>
                         <tr>
                             <th style="width: 30px;"></th>
-                            <th>Document Name</th>
-                            <th>Category</th>
-                            <th>TRN Reference</th>
+                            <th>Record ID</th>
+                            <th>Document / File</th>
+                            <th>Company</th>
+                            <th>Classification / Index</th>
                             <th>Size</th>
+                            <th style="width: 76px;">Action</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @forelse($recentDocuments ?? [] as $doc)
-                            <tr class="docmgmt-row" data-name="{{ $doc->original_name }}" data-trn="{{ $doc->transmittal?->tracking_number }}" data-category="{{ $doc->category }}">
+                        @forelse($recordManagementFiles ?? [] as $rec)
+                            <tr class="docmgmt-row"
+                                data-search="{{ strtolower(trim(($rec['record_number'] ?? '').' '.($rec['title'] ?? '').' '.($rec['original_name'] ?? '').' '.($rec['company_name'] ?? '').' '.($rec['classification_label'] ?? '').' '.($rec['index_label'] ?? '').' '.($rec['external_reference'] ?? ''))) }}">
                                 <td>
-                                    <input type="checkbox" class="docmgmt-checkbox" value="{{ $doc->id }}" data-doc-name="{{ $doc->original_name }}" data-doc-category="{{ $doc->category }}" data-doc-trn="{{ $doc->transmittal?->tracking_number }}">
+                                    <input type="checkbox"
+                                           class="docmgmt-checkbox"
+                                           value="{{ $rec['record_id'] }}"
+                                           data-record-id="{{ $rec['record_id'] }}"
+                                           data-file-id="{{ $rec['file_id'] }}"
+                                           data-record-number="{{ $rec['record_number'] }}"
+                                           data-doc-title="{{ $rec['title'] }}"
+                                           data-doc-name="{{ $rec['original_name'] }}"
+                                           data-doc-company="{{ $rec['company_name'] }}"
+                                           data-doc-ref="{{ $rec['external_reference'] }}"
+                                           data-doc-size="{{ $rec['size_bytes'] }}"
+                                           data-doc-mime="{{ $rec['mime_type'] }}"
+                                           data-doc-preview="{{ $rec['preview_url'] }}">
                                 </td>
-                                <td><strong>{{ $doc->original_name }}</strong></td>
-                                <td><span class="badge-confidence ocr">{{ strtoupper($doc->category) }}</span></td>
-                                <td><span style="font-family: monospace; font-size: 11px;">{{ $doc->transmittal?->tracking_number ?? '—' }}</span></td>
-                                <td>{{ number_format(($doc->size_bytes ?? 0) / 1024, 1) }} KB</td>
+                                <td><span style="font-family: monospace; font-size: 11px; font-weight: 600; color: #1d4ed8;">{{ $rec['record_number'] }}</span></td>
+                                <td>
+                                    <strong>{{ $rec['title'] }}</strong>
+                                    <div style="font-size: 11px; color: #64748b;">{{ $rec['original_name'] }}</div>
+                                </td>
+                                <td style="font-size: 12px;">{{ $rec['company_name'] ?: '—' }}</td>
+                                <td style="font-size: 11px; color: #475569;">
+                                    <div>{{ $rec['classification_label'] ?: '—' }}</div>
+                                    <div style="color: #64748b;">{{ $rec['index_label'] ?: '' }}</div>
+                                </td>
+                                <td style="white-space: nowrap; font-size: 12px;">{{ $rec['size_formatted'] }}</td>
+                                <td>
+                                    <button type="button"
+                                            class="btn-action btn-view-record-doc"
+                                            data-preview-url="{{ $rec['preview_url'] }}"
+                                            data-preview-title="{{ $rec['title'] }} ({{ $rec['original_name'] }})"
+                                            style="padding: 4px 10px; font-size: 12px;">
+                                        View
+                                    </button>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" style="text-align: center; padding: 24px; color: #94a3b8;">
-                                    No previously archived documents available in Document Management.
+                                <td colspan="7" style="text-align: center; padding: 24px; color: #94a3b8;">
+                                    No filed records available in Record Management.
                                 </td>
                             </tr>
                         @endforelse
@@ -1326,6 +1357,22 @@
         <div class="smart-modal-footer">
             <button type="button" class="btn-action" id="btn-cancel-docmgmt">Close</button>
             <button type="button" class="btn-toolbar btn-toolbar-primary" id="btn-apply-docmgmt">Attach Selected to Transmittal</button>
+        </div>
+    </div>
+</div>
+
+{{-- MODAL 3: INLINE RECORD DOCUMENT VIEWER --}}
+<div class="smart-modal-backdrop" id="record-doc-preview-modal" style="display: none; z-index: 10050;">
+    <div class="smart-modal" style="max-width: 1100px; width: 95%; height: 90vh; display: flex; flex-direction: column;">
+        <div class="smart-modal-header">
+            <h3 id="record-doc-preview-title" style="margin: 0; font-size: 15px;">Document Preview</h3>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <a id="record-doc-preview-open" href="#" target="_blank" rel="noopener" class="btn-action" style="text-decoration: none; padding: 4px 10px; font-size: 12px;">Open in New Tab</a>
+                <button type="button" class="btn-remove-file" id="btn-close-record-preview">&times;</button>
+            </div>
+        </div>
+        <div class="smart-modal-body" style="flex: 1; padding: 0; overflow: hidden; background: #f1f5f9;">
+            <iframe id="record-doc-preview-frame" src="about:blank" title="Record Document Preview" style="width: 100%; height: 100%; border: 0; background: #fff;"></iframe>
         </div>
     </div>
 </div>
@@ -1451,7 +1498,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function syncInputFiles() {
         const transfer = new DataTransfer();
         selectedFiles.forEach(function (item) {
-            if (item.file instanceof File) {
+            if (!item.fromRecordManagement && item.file instanceof File) {
                 transfer.items.add(item.file);
             }
         });
@@ -2427,47 +2474,94 @@ document.addEventListener('DOMContentLoaded', function () {
     btnCloseDocmgmt.addEventListener('click', closeDocmgmt);
     btnCancelDocmgmt.addEventListener('click', closeDocmgmt);
 
-    // Filter search
+    // Filter search in Record Management picker
     if (docmgmtSearch) {
         docmgmtSearch.addEventListener('input', function () {
-            const q = this.value.toLowerCase();
+            const q = this.value.trim().toLowerCase();
             document.querySelectorAll('.docmgmt-row').forEach(function (row) {
-                const name = row.dataset.name.toLowerCase();
-                const trn = (row.dataset.trn || '').toLowerCase();
-                const cat = row.dataset.category.toLowerCase();
-                const match = name.includes(q) || trn.includes(q) || cat.includes(q);
-                row.style.display = match ? '' : 'none';
+                const haystack = (row.dataset.search || '').toLowerCase();
+                row.style.display = !q || haystack.includes(q) ? '' : 'none';
             });
+        });
+    }
+
+    // Inline View preview modal inside Record Management picker
+    const recordPreviewModal = document.getElementById('record-doc-preview-modal');
+    const recordPreviewFrame = document.getElementById('record-doc-preview-frame');
+    const recordPreviewTitle = document.getElementById('record-doc-preview-title');
+    const recordPreviewOpen = document.getElementById('record-doc-preview-open');
+    const btnCloseRecordPreview = document.getElementById('btn-close-record-preview');
+
+    function closeRecordPreview() {
+        if (recordPreviewModal) recordPreviewModal.style.display = 'none';
+        if (recordPreviewFrame) recordPreviewFrame.src = 'about:blank';
+    }
+
+    if (btnCloseRecordPreview) btnCloseRecordPreview.addEventListener('click', closeRecordPreview);
+    if (recordPreviewModal) {
+        recordPreviewModal.addEventListener('click', function (ev) {
+            if (ev.target === recordPreviewModal) closeRecordPreview();
+        });
+    }
+
+    document.querySelectorAll('.btn-view-record-doc').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const url = this.dataset.previewUrl;
+            const title = this.dataset.previewTitle || 'Document Preview';
+            if (recordPreviewTitle) recordPreviewTitle.textContent = title;
+            if (recordPreviewOpen) recordPreviewOpen.href = url;
+            if (recordPreviewFrame) recordPreviewFrame.src = url;
+            if (recordPreviewModal) recordPreviewModal.style.display = 'flex';
+        });
+    });
+
+    function attachRecordManagementCheckbox(chk) {
+        const recordId = chk.dataset.recordId;
+        const fileId = chk.dataset.fileId;
+        if (selectedFiles.some(item => item.fromRecordManagement && item.recordId === recordId && item.recordFileId === fileId)) {
+            return;
+        }
+        const name = chk.dataset.docName || 'document.pdf';
+        const title = chk.dataset.docTitle || name.replace(/\.[^/.]+$/, '');
+        const recordNumber = chk.dataset.recordNumber || '';
+        const company = chk.dataset.docCompany || '';
+        const ref = chk.dataset.docRef || recordNumber;
+        const size = Number(chk.dataset.docSize || 0);
+        const mime = chk.dataset.docMime || 'application/pdf';
+
+        selectedFiles.push({
+            fromRecordManagement: true,
+            recordId: recordId,
+            recordFileId: fileId,
+            file: { name: name, size: size, type: mime },
+            category: 'document',
+            analysis: {
+                fields: {
+                    subject: title,
+                    reference: ref,
+                    company: company,
+                    related_company: company
+                },
+                field_metadata: {
+                    subject: { source: 'record_management', confidence: 'high' }
+                }
+            },
+            duplicateWarning: false,
+            matchedRecord: { label: 'Record Management (No OCR)', tracking_number: recordNumber, document_name: name },
+            ocrStatus: 'completed'
         });
     }
 
     btnApplyDocmgmt.addEventListener('click', function () {
         const checked = document.querySelectorAll('.docmgmt-checkbox:checked');
         if (checked.length === 0) {
-            alert('Please select at least one document from Document Management.');
+            alert('Please select at least one document from Record Management.');
             return;
         }
 
         checked.forEach(function (chk) {
-            const name = chk.dataset.docName;
-            const category = chk.dataset.docCategory || 'document';
-            const trn = chk.dataset.docTrn;
-
-            // Create a virtual file representation or row item
-            const mockBlob = new Blob([`Document Management Archive: ${name} (TRN: ${trn})`], { type: 'application/pdf' });
-            const virtualFile = new File([mockBlob], name, { type: 'application/pdf' });
-
-            selectedFiles.push({
-                file: virtualFile,
-                category: category,
-                analysis: {
-                    fields: { subject: name.replace(/\.[^/.]+$/, ''), reference: trn },
-                    field_metadata: { subject: { source: 'doc_management', confidence: 'high' } }
-                },
-                duplicateWarning: false,
-                matchedRecord: { label: 'Doc Mgmt Record', tracking_number: trn, document_name: name },
-                ocrStatus: 'completed'
-            });
+            attachRecordManagementCheckbox(chk);
+            chk.checked = false;
         });
 
         syncInputFiles();
@@ -2477,6 +2571,20 @@ document.addEventListener('DOMContentLoaded', function () {
         updateSectionsVisibility();
         closeDocmgmt();
     });
+
+    // Auto-attach record when launched via "Transmit to Transmittal" from Record Overview (?record=...)
+    const preselectedRecordId = @js($preselectedRecordId ?? '');
+    if (preselectedRecordId) {
+        const matchingChk = document.querySelector('.docmgmt-checkbox[data-record-id="' + CSS.escape(preselectedRecordId) + '"]');
+        if (matchingChk) {
+            attachRecordManagementCheckbox(matchingChk);
+            syncInputFiles();
+            renderQueue();
+            rebuildItemsTable();
+            applyExtractedHeaderFields();
+            updateSectionsVisibility();
+        }
+    }
 
     /* ============================================================
        9. FORM SUBMISSION (CREATE DRAFT & PERMANENT TRN)
@@ -2494,7 +2602,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const oversized = selectedFiles.filter((item) => item.file.size > maxUploadBytes);
+        const oversized = selectedFiles.filter((item) => !item.fromRecordManagement && item.file.size > maxUploadBytes);
         if (oversized.length) {
             e.preventDefault();
             alert(`${oversized.length} file(s) exceed the ${window.ORDOFileTools.formatSize(maxUploadBytes)} per-file maximum. Use Compress and use or select smaller files.`);
@@ -2518,14 +2626,35 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             for (let i = 0; i < selectedFiles.length; i++) {
                 const item = selectedFiles[i];
-                if (item.file.size > 20 * 1024 * 1024 && !item.file.resumableUploadId) {
+                if (!item.fromRecordManagement && item.file.size > 20 * 1024 * 1024 && !item.file.resumableUploadId) {
                     submitDraftBtn.textContent = `Uploading ${item.file.name}...`;
                     await uploadResumableFile(item.file);
                 }
             }
 
-            // Append OCR tokens and categories as hidden inputs
-            selectedFiles.forEach(function (item, idx) {
+            // Append hidden inputs for Record Management items and uploaded files
+            selectedFiles.forEach(function (item) {
+                if (item.fromRecordManagement) {
+                    const recIdInput = document.createElement('input');
+                    recIdInput.type = 'hidden';
+                    recIdInput.name = 'record_ids[]';
+                    recIdInput.value = item.recordId;
+                    form.appendChild(recIdInput);
+
+                    const recFileInput = document.createElement('input');
+                    recFileInput.type = 'hidden';
+                    recFileInput.name = 'record_file_ids[]';
+                    recFileInput.value = item.recordFileId || '';
+                    form.appendChild(recFileInput);
+
+                    const recCatInput = document.createElement('input');
+                    recCatInput.type = 'hidden';
+                    recCatInput.name = 'record_categories[]';
+                    recCatInput.value = item.category || 'document';
+                    form.appendChild(recCatInput);
+                    return;
+                }
+
                 // Category
                 const catInput = document.createElement('input');
                 catInput.type = 'hidden';

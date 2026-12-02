@@ -73,25 +73,6 @@
         @endif
     </div>
 
-    @if ($canViewTransmittalRecordsTab)
-        <nav class="mb-5 flex items-center gap-6 border-b border-gray-200 text-sm font-medium" aria-label="Transmittal module sections">
-            <a
-                href="{{ route('transmittal.index') }}"
-                class="border-b-2 pb-3 transition {{ $activeTransmittalSection === 'transmittals' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800' }}"
-                @if ($activeTransmittalSection === 'transmittals') aria-current="page" @endif
-            >
-                Transmittals
-            </a>
-            <a
-                href="{{ route('transmittal.index', ['section' => 'records']) }}"
-                class="border-b-2 pb-3 transition {{ $activeTransmittalSection === 'records' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800' }}"
-                @if ($activeTransmittalSection === 'records') aria-current="page" @endif
-            >
-                Records
-            </a>
-        </nav>
-    @endif
-
     @if ($activeTransmittalSection === 'records')
         @include('records.partials.module-records-section', [
             'module' => 'transmittal',

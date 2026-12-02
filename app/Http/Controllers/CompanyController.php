@@ -956,6 +956,16 @@ class CompanyController extends Controller
         ]);
     }
 
+    public function records(Request $request, int $company): View
+    {
+        $companyData = $this->findCompanyOrAbort($request, $company);
+
+        return view('company.records', [
+            'company' => (object) $companyData,
+        ] + app(\App\Services\Records\ModuleRecordsDirectoryService::class)
+            ->buildTabViewData($request, 'company', lockedCompanyId: (string) $company));
+    }
+
     public function products(Request $request, int $company): View
     {
         $companyData = $this->findCompanyOrAbort($request, $company);

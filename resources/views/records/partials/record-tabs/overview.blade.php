@@ -1,5 +1,22 @@
 {{-- Overview: the confirmed, filed identity of this record. --}}
 <div x-show="activeTab === 'overview'" x-cloak>
+    @if (\Illuminate\Support\Facades\Route::has('transmittals.smart-upload'))
+        <template x-if="current && ! archived">
+            <div class="mb-3 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2.5">
+                <div class="min-w-0">
+                    <div class="text-[11px] font-semibold text-blue-900">Ready for Transmittal</div>
+                    <div class="mt-0.5 text-[10px] text-blue-700">
+                        Send this official record directly to Transmittal without re-running OCR.
+                    </div>
+                </div>
+                <a x-bind:href="@js(route('transmittals.smart-upload')) + '?record=' + encodeURIComponent(current.id)"
+                   class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-blue-700">
+                    Transmit to Transmittal &rarr;
+                </a>
+            </div>
+        </template>
+    @endif
+
     <div class="mb-4 flex items-center justify-between gap-3 rounded-lg border border-ordo-line bg-[#fafbfc] px-3 py-2.5">
         <div class="min-w-0">
             <div class="text-[10px] font-semibold text-[#4b5563]">Record ID</div>

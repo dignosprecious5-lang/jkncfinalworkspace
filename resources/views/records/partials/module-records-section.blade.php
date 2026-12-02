@@ -59,7 +59,9 @@
 >
     {{-- Filter Bar --}}
     <form method="GET" action="{{ $baseRoute }}" class="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
-        <input type="hidden" name="section" value="records">
+        @if (empty($lockedCompany))
+            <input type="hidden" name="section" value="records">
+        @endif
 
         <div class="relative w-full">
             <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400"></i>
@@ -73,18 +75,20 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-            <select
-                name="record_company"
-                aria-label="Filter by Company"
-                class="h-10 min-w-[200px] flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-            >
-                <option value="">All Companies</option>
-                @foreach ($moduleCompanies as $comp)
-                    <option value="{{ $comp->id }}" @selected(($moduleFilters['record_company'] ?? '') === (string) $comp->id)>
-                        {{ $comp->company_name ?: $comp->name }}
-                    </option>
-                @endforeach
-            </select>
+            @if (empty($lockedCompany))
+                <select
+                    name="record_company"
+                    aria-label="Filter by Company"
+                    class="h-10 min-w-[200px] flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                >
+                    <option value="">All Companies</option>
+                    @foreach ($moduleCompanies as $comp)
+                        <option value="{{ $comp->id }}" @selected(($moduleFilters['record_company'] ?? '') === (string) $comp->id)>
+                            {{ $comp->company_name ?: $comp->name }}
+                        </option>
+                    @endforeach
+                </select>
+            @endif
 
             <select
                 name="record_classification"
@@ -119,7 +123,7 @@
             </button>
 
             <a
-                href="{{ $baseRoute }}?section=records"
+                href="{{ empty($lockedCompany) ? $baseRoute . '?section=records' : $baseRoute }}"
                 class="inline-flex h-10 items-center rounded-lg border border-gray-200 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
             >
                 Reset

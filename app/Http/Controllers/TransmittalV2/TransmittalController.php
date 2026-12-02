@@ -168,18 +168,13 @@ class TransmittalController extends Controller implements HasMiddleware
 
     public function smartUpload(Request $request): View
     {
-        // Smart Upload is available to guests, so keep its document picker
-        // limited to transmittals visible to this user or session.
-        $visibleTransmittals = $this->visibleTransmittalQuery($request)->select('transmittals.id');
-        $recentDocuments = TransmittalWorkflowBoundary::v2Children(TransmittalDocument::class)
-            ->whereIn('transmittal_id', $visibleTransmittals)
-            ->with('transmittal:id,tracking_number,subject')
-            ->latest('id')
-            ->limit(25)
-            ->get(['id', 'transmittal_id', 'original_name', 'category', 'size_bytes', 'created_at']);
+        $recordsDirectory = app(\App\Services\Records\ModuleRecordsDirectoryService::class);
+        $recordManagementFiles = $recordsDirectory->listRecordsForTransmittalPicker($request->user());
+        $preselectedRecordId = trim((string) $request->query('record', ''));
 
         return view('transmittals.smart-upload', [
-            'recentDocuments' => $recentDocuments,
+            'recordManagementFiles' => $recordManagementFiles,
+            'preselectedRecordId' => $preselectedRecordId,
         ]);
     }
 
@@ -203,6 +198,12 @@ class TransmittalController extends Controller implements HasMiddleware
             'upload_categories.*' => ['required', Rule::in(['document', 'receipt', 'proof', 'attachment'])],
             'upload_ocr_tokens' => ['nullable', 'array', 'max:50'],
             'upload_ocr_tokens.*' => ['nullable', 'string', 'max:100000'],
+            'record_ids' => ['nullable', 'array', 'max:50'],
+            'record_ids.*' => ['required', 'string', 'max:36'],
+            'record_file_ids' => ['nullable', 'array', 'max:50'],
+            'record_file_ids.*' => ['nullable', 'string', 'max:36'],
+            'record_categories' => ['nullable', 'array', 'max:50'],
+            'record_categories.*' => ['nullable', Rule::in(['document', 'receipt', 'proof', 'attachment'])],
             'subject' => ['required', 'string', 'max:200'],
             'external_reference' => ['nullable', 'string', 'max:120'],
             'related_company' => ['nullable', 'string', 'max:200'],
@@ -223,11 +224,27 @@ class TransmittalController extends Controller implements HasMiddleware
 
         $directFiles = $request->file('documents', []);
         $uploadIds = $validated['upload_ids'] ?? [];
-        if ($directFiles === [] && $uploadIds === []) {
-            throw ValidationException::withMessages(['documents' => 'Choose at least one file to upload.']);
+        $recordIds = $validated['record_ids'] ?? [];
+        if ($directFiles === [] && $uploadIds === [] && $recordIds === []) {
+            throw ValidationException::withMessages(['documents' => 'Choose at least one file to upload or attach from Record Management.']);
         }
-        if (count($directFiles) + count($uploadIds) > config('transmittal_v2.upload.max_files', 50)) {
+        if (count($directFiles) + count($uploadIds) + count($recordIds) > config('transmittal_v2.upload.max_files', 50)) {
             throw ValidationException::withMessages(['documents' => 'A maximum of '.config('transmittal_v2.upload.max_files', 50).' files can be attached.']);
+        }
+
+        $recordsDirectory = app(\App\Services\Records\ModuleRecordsDirectoryService::class);
+        $recordEntries = [];
+        foreach ($recordIds as $rIndex => $recordId) {
+            $fileId = $validated['record_file_ids'][$rIndex] ?? null;
+            $resolved = $recordsDirectory->resolveAuthorizedRecordForTransmittal($request->user(), (string) $recordId, is_string($fileId) ? $fileId : null);
+            if ($resolved === null) {
+                throw ValidationException::withMessages(['record_ids' => 'One or more selected Record Management documents could not be verified.']);
+            }
+            $recordEntries[] = [
+                'record' => $resolved['record'],
+                'record_file' => $resolved['file'],
+                'category' => $validated['record_categories'][$rIndex] ?? 'document',
+            ];
         }
 
         $fileEntries = [];
@@ -262,11 +279,14 @@ class TransmittalController extends Controller implements HasMiddleware
         }
 
         // Validate the complete submission before claiming uploads or writing records/files.
-        (new TransmittalUploadBudget())->validate($request->allFiles(), array_column($fileEntries, 'file'));
+        if ($fileEntries !== []) {
+            (new TransmittalUploadBudget())->validate($request->allFiles(), array_column($fileEntries, 'file'));
+        }
 
         $user = $request->user();
         $token = Str::random(64);
-        $transmittal = DB::transaction(function () use ($validated, $user, $token, $fileEntries, $uploadIds, $uploadOwnerHash, $request): Transmittal {
+        $newlyUploadedDocuments = [];
+        $transmittal = DB::transaction(function () use ($validated, $user, $token, $fileEntries, $recordEntries, $uploadIds, $uploadOwnerHash, $request, &$newlyUploadedDocuments): Transmittal {
             if ($uploadIds !== []) {
                 $claimed = TransmittalUpload::query()
                     ->whereIn('upload_id', $uploadIds)
@@ -324,7 +344,8 @@ class TransmittalController extends Controller implements HasMiddleware
             }
 
             $storedDocuments = [];
-            foreach ($fileEntries as $index => $entry) {
+            $docCursor = 0;
+            foreach ($fileEntries as $entry) {
                 $file = $entry['file'];
                 $document = $this->storeDocument(
                     $transmittal,
@@ -333,7 +354,56 @@ class TransmittalController extends Controller implements HasMiddleware
                     $entry['category'],
                     $this->verifiedOcrData($entry['ocr_token'], $file)
                 );
-                $storedDocuments[$index] = $document;
+                $storedDocuments[$docCursor++] = $document;
+                $newlyUploadedDocuments[] = $document;
+            }
+
+            foreach ($recordEntries as $rEntry) {
+                /** @var \App\Models\Record $record */
+                $record = $rEntry['record'];
+                /** @var \App\Models\RecordFile $recordFile */
+                $recordFile = $rEntry['record_file'];
+                $diskName = (string) ($recordFile->disk ?: 'local');
+                $absPath = Storage::disk($diskName)->path($recordFile->storage_path);
+                if (! is_file($absPath)) {
+                    throw new \RuntimeException('Stored file for Record Management document could not be found.');
+                }
+                $recordUpload = new UploadedFile(
+                    $absPath,
+                    (string) $recordFile->original_name,
+                    (string) ($recordFile->mime_type ?: 'application/pdf'),
+                    null,
+                    true,
+                );
+                $document = $this->storeDocument(
+                    $transmittal,
+                    $user,
+                    $recordUpload,
+                    $rEntry['category'],
+                    [
+                        'source' => 'record_management',
+                        'record_id' => (string) $record->id,
+                        'record_number' => (string) ($record->record_number ?: $record->document_reference),
+                        'subject' => (string) $record->title,
+                        'reference' => (string) ($record->external_reference_number ?: ($record->record_number ?: $record->document_reference)),
+                    ]
+                );
+                $storedDocuments[$docCursor++] = $document;
+
+                \App\Models\RecordLink::query()->firstOrCreate(
+                    [
+                        'tenant_id' => (string) $record->tenant_id,
+                        'company_id' => (string) $record->company_id,
+                        'record_id' => (string) $record->id,
+                        'linked_type' => Transmittal::class,
+                        'linked_id' => (string) $transmittal->id,
+                    ],
+                    [
+                        'relationship' => \App\Enums\LinkRelationship::AttachedTo,
+                        'linked_label' => trim($transmittal->tracking_number.' — '.$transmittal->subject),
+                        'created_by' => $user?->id,
+                    ]
+                );
             }
 
             $itemPayload = $validated;
@@ -364,6 +434,44 @@ class TransmittalController extends Controller implements HasMiddleware
 
             return $transmittal;
         });
+
+        // Stage newly uploaded files (not from Record Management) into Unclassified Records so they can be classified or discarded.
+        if ($newlyUploadedDocuments !== [] && $user instanceof User && ! $user->isClient() && ! $user->isDisabled()) {
+            try {
+                [, $firmCompanyId] = $recordsDirectory->resolveCentralScope($user);
+                if ($firmCompanyId !== null) {
+                    $intakeService = app(\App\Services\Records\RecordIntakeService::class);
+                    foreach ($newlyUploadedDocuments as $uploadedDoc) {
+                        $docPath = Storage::disk('local')->path($uploadedDoc->storage_path);
+                        if (! is_file($docPath)) {
+                            continue;
+                        }
+                        $intakeFile = new UploadedFile(
+                            $docPath,
+                            (string) $uploadedDoc->original_name,
+                            (string) ($uploadedDoc->mime_type ?: 'application/octet-stream'),
+                            null,
+                            true,
+                        );
+                        $intakeService->createIntakeItem(
+                            [$intakeFile],
+                            [
+                                'title' => pathinfo((string) $uploadedDoc->original_name, PATHINFO_FILENAME),
+                                'source' => 'Transmittal Smart Upload',
+                                'external_reference_number' => $transmittal->tracking_number,
+                                'uploaded_by' => $user->id,
+                            ],
+                            \App\Enums\CaptureSource::Upload,
+                        );
+                    }
+                }
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Smart Upload auto-intake to Unclassified Records skipped.', [
+                    'transmittal_id' => $transmittal->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
 
         if ($uploadIds !== []) {
             $tokens = $request->session()->get('transmittal_upload_tokens', []);

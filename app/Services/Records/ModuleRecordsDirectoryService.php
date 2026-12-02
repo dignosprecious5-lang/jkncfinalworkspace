@@ -146,7 +146,7 @@ class ModuleRecordsDirectoryService
      *
      * @return array<string, mixed>
      */
-    public function buildTabViewData(Request $request, string $module): array
+    public function buildTabViewData(Request $request, string $module, ?string $lockedCompanyId = null): array
     {
         /** @var User|null $user */
         $user = $request->user();
@@ -154,6 +154,9 @@ class ModuleRecordsDirectoryService
 
         [$tenantId, $firmCompanyId] = $this->resolveCentralScope($user);
         $filters = $this->extractFilters($request);
+        if ($lockedCompanyId !== null && $lockedCompanyId !== '') {
+            $filters['record_company'] = $lockedCompanyId;
+        }
 
         if ($firmCompanyId === null) {
             $emptyPaginator = new \Illuminate\Pagination\LengthAwarePaginator([], 0, 15, 1, [
@@ -652,5 +655,132 @@ class ModuleRecordsDirectoryService
         );
 
         return $companyLink ? (string) $companyLink->linked_id : null;
+    }
+
+    /**
+     * List authorized filed Official Records for the Transmittal Smart Upload "Record Management" picker.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function listRecordsForTransmittalPicker(?User $user): Collection
+    {
+        if (! $user instanceof User || $user->isClient() || $user->isDisabled()) {
+            return collect();
+        }
+
+        if (! Gate::forUser($user)->allows('viewAny', Record::class)) {
+            return collect();
+        }
+
+        [$tenantId, $firmCompanyId] = $this->resolveCentralScope($user);
+        if ($firmCompanyId === null) {
+            return collect();
+        }
+
+        $authorizedCompaniesById = $this->authorizedCompanies($tenantId)->keyBy('id');
+
+        $records = $this->approvedOfficialRecordsBaseQuery($user, $tenantId, $firmCompanyId)
+            ->with([
+                'files' => static fn ($q) => $q->when(
+                    $tenantId === null || $tenantId === '',
+                    static fn ($inner) => $inner->where(static fn ($t) => $t->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                    static fn ($inner) => $inner->where('tenant_id', $tenantId),
+                )
+                    ->where('company_id', $firmCompanyId)
+                    ->currentMasterFirst()
+                    ->select(['id', 'record_id', 'original_name', 'file_role', 'mime_type', 'extension', 'size_bytes']),
+                'links' => fn ($q) => $this->scopedLinks($q->getQuery())->select('record_links.*'),
+            ])
+            ->select('records.*')
+            ->addSelect([
+                'classification_code' => $this->schemeField(RecordClassification::query(), 'record_classification_id', 'code'),
+                'classification_name' => $this->schemeField(RecordClassification::query(), 'record_classification_id', 'name'),
+                'index_code' => $this->schemeField(RecordIndex::query(), 'record_index_id', 'code'),
+                'index_name' => $this->schemeField(RecordIndex::query(), 'record_index_id', 'name'),
+            ])
+            ->latest('filed_at')
+            ->latest('created_at')
+            ->limit(200)
+            ->get();
+
+        return $records->map(function (Record $record) use ($authorizedCompaniesById): ?array {
+            $master = $record->files->first();
+            if (! $master instanceof RecordFile) {
+                return null;
+            }
+
+            $companyId = $this->resolveVerifiedRecordCompanyId($record, $authorizedCompaniesById);
+            $company = $companyId !== null ? $authorizedCompaniesById->get($companyId) : null;
+            $companyName = $company ? (string) ($company->company_name ?: $company->name) : '';
+
+            return [
+                'record_id' => (string) $record->id,
+                'file_id' => (string) $master->id,
+                'record_number' => (string) ($record->record_number ?: $record->document_reference),
+                'title' => (string) $record->title,
+                'original_name' => (string) $master->original_name,
+                'company_name' => $companyName,
+                'classification_label' => $record->classification_code
+                    ? sprintf('%s — %s', $record->classification_code, $record->classification_name)
+                    : '',
+                'index_label' => $record->index_code
+                    ? sprintf('%s — %s', $record->index_code, $record->index_name)
+                    : '',
+                'external_reference' => (string) ($record->external_reference_number ?? ''),
+                'size_bytes' => (int) ($master->size_bytes ?? 0),
+                'size_formatted' => FileSize::humanize((int) ($master->size_bytes ?? 0)),
+                'mime_type' => (string) ($master->mime_type ?? 'application/pdf'),
+                'preview_url' => route('records.files.preview', ['file' => $master->id]),
+                'download_url' => route('records.files.download', ['file' => $master->id]),
+            ];
+        })->filter()->values();
+    }
+
+    /**
+     * Resolve and authorize a Record + RecordFile being attached directly from Record Management to a Transmittal.
+     *
+     * @return array{record: Record, file: RecordFile}|null
+     */
+    public function resolveAuthorizedRecordForTransmittal(?User $user, string $recordId, ?string $fileId = null): ?array
+    {
+        if (! $user instanceof User || $user->isClient() || $user->isDisabled()) {
+            return null;
+        }
+
+        if (! Gate::forUser($user)->allows('viewAny', Record::class)) {
+            return null;
+        }
+
+        [$tenantId, $firmCompanyId] = $this->resolveCentralScope($user);
+        if ($firmCompanyId === null) {
+            return null;
+        }
+
+        $record = $this->approvedOfficialRecordsBaseQuery($user, $tenantId, $firmCompanyId)
+            ->whereKey($recordId)
+            ->first();
+
+        if (! $record instanceof Record || ! Gate::forUser($user)->allows('view', $record)) {
+            return null;
+        }
+
+        $fileQuery = RecordFile::query()
+            ->when(
+                $tenantId === null || $tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                static fn ($q) => $q->where('tenant_id', $tenantId),
+            )
+            ->where('company_id', $firmCompanyId)
+            ->where('record_id', $record->id);
+
+        $file = ($fileId !== null && $fileId !== '')
+            ? $fileQuery->whereKey($fileId)->first()
+            : $fileQuery->currentMasterFirst()->first();
+
+        if (! $file instanceof RecordFile) {
+            return null;
+        }
+
+        return ['record' => $record, 'file' => $file];
     }
 }

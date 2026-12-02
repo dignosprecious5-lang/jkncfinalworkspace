@@ -162,8 +162,8 @@
             request()->routeIs('products*'), request()->routeIs('services*') => 'marketing',
             request()->routeIs('deals*'), request()->routeIs('sales-marketing*') => 'sales',
             request()->routeIs('contacts*'), request()->routeIs('company*') => 'accounts',
-            request()->routeIs('activities*'), request()->routeIs('regular*'), request()->routeIs('project*'), request()->routeIs('transmittal*') => 'operations',
-            request()->routeIs('records*') => 'record',
+            request()->routeIs('activities*'), request()->routeIs('regular*'), request()->routeIs('project*') => 'operations',
+            request()->routeIs('records*'), request()->routeIs('transmittal*') => 'record',
             default => '',
         };
 
@@ -480,9 +480,6 @@
                                 @if(Auth::user()->hasPermission('access_project'))
                                     <a href="{{ route('project.index') }}" class="block rounded-lg px-3 py-2 transition {{ request()->routeIs('project*') ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Project</a>
                                 @endif
-                                @if(Auth::user()->hasPermission('access_transmittal'))
-                                    <a href="{{ route('transmittal.index') }}" class="block rounded-lg px-3 py-2 transition {{ request()->routeIs('transmittal*') ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Transmittal</a>
-                                @endif
 
                                 <div x-data="{ open: {{ request()->routeIs('visitor-log*') ? 'true' : 'false' }} }" class="space-y-1">
                                     <button type="button" @click="open = !open"
@@ -526,6 +523,9 @@
                         </button>
                         <div x-cloak x-show="isOpen('record')" x-collapse.duration.200ms class="ml-11 space-y-1 border-l border-gray-100 pl-3">
                             <a href="{{ route('records.unclassified') }}" class="block rounded-lg px-3 py-2 transition {{ request()->routeIs('records*') ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Record-Manager</a>
+                            @if(Auth::user()->hasPermission('access_transmittal'))
+                                <a href="{{ route('transmittal.index') }}" class="block rounded-lg px-3 py-2 transition {{ request()->routeIs('transmittal*') ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900' }}">Transmittal</a>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -1360,6 +1360,13 @@
                                         </a>
                                     </div>
                                 </div>
+
+                                {{-- RECORDS --}}
+                                <a href="{{ route('company.records', $currentCompanyId) }}"
+                                   class="block px-3 py-2 rounded-lg transition
+                                   {{ request()->routeIs('company.records') ? 'bg-blue-50 text-blue-700 border border-blue-100 font-semibold' : 'hover:bg-gray-100 text-gray-700' }}">
+                                    Records
+                                </a>
                             </div>
                         @endif
                     </div>
