@@ -18,7 +18,7 @@
 
             @include('records.partials.module-records-section', [
                 'module' => 'company',
-                'baseRoute' => route('company.records', $company),
+                'baseRoute' => route('company.records', $company->id),
                 'lockedCompany' => $company,
             ])
         </section>
