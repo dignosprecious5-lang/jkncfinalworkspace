@@ -9,12 +9,43 @@
             || $authUser->isSuperAdmin()
             || $authUser->hasPermission('approve_corporate')
             || $authUser->hasPermission('access_admin_dashboard'));
+    $activeCompanySection = $activeCompanySection ?? 'companies';
+    $canViewCompanyRecordsTab = $authUser
+        && ! $authUser->isClient()
+        && ($authUser->isSuperAdmin() || $authUser->isAdmin() || $authUser->hasPermission('access_company'));
 @endphp
 <div class="px-6 py-6 lg:px-8">
-    <div class="mb-5">
+    <div class="mb-4">
         <h1 class="text-3xl font-semibold text-gray-900">Company</h1>
-        <p class="mt-1 text-sm text-gray-500">Manage companies and deal relationships</p>
+        <p class="mt-1 text-sm text-gray-500">Manage companies, deal relationships, and authorized official company records</p>
     </div>
+
+    @if ($canViewCompanyRecordsTab)
+        <nav class="mb-5 flex items-center gap-6 border-b border-gray-200 text-sm font-medium" aria-label="Company module sections">
+            <a
+                href="{{ route('company.index') }}"
+                class="border-b-2 pb-3 transition {{ $activeCompanySection === 'companies' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800' }}"
+                @if ($activeCompanySection === 'companies') aria-current="page" @endif
+            >
+                Companies
+            </a>
+            <a
+                href="{{ route('company.index', ['section' => 'records']) }}"
+                class="border-b-2 pb-3 transition {{ $activeCompanySection === 'records' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800' }}"
+                @if ($activeCompanySection === 'records') aria-current="page" @endif
+            >
+                Records
+            </a>
+        </nav>
+    @endif
+
+    @if ($activeCompanySection === 'records')
+        @include('records.partials.module-records-section', [
+            'module' => 'company',
+            'baseRoute' => route('company.index'),
+        ])
+</div>
+    @else
 
     @if (session('success'))
         <div class="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
@@ -554,4 +585,5 @@ document.addEventListener('DOMContentLoaded', function () {
     @endif
 });
 </script>
+    @endif
 @endsection

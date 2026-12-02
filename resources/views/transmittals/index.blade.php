@@ -13,6 +13,10 @@
 @section('content')
 <div class="page transmittal-index-page">
     @php
+        $activeTransmittalSection = $activeTransmittalSection ?? 'transmittals';
+    @endphp
+    @if ($activeTransmittalSection === 'transmittals')
+    @php
         $filterCounts = $filterCounts ?? [
             'all' => $summary->sum(),
             'uploaded' => $summary['draft'] ?? 0,
@@ -34,31 +38,66 @@
             'archived' => 'Archived',
         ];
     @endphp
+    @endif
 
     {{-- Dashboard Header --}}
+    @php
+        $authUser = auth()->user();
+        $canViewTransmittalRecordsTab = $authUser
+            && ! $authUser->isClient()
+            && ($authUser->isSuperAdmin() || $authUser->isAdmin() || $authUser->hasPermission('access_transmittal') || $authUser->hasPermission('transmittal_v2_review'));
+    @endphp
     <div class="transmittal-heading">
         <div>
             <h1>Transmittal</h1>
         </div>
 
-        <div class="heading-actions">
-            <a
-                class="button primary smart-upload-button"
-                href="{{ route('transmittals.smart-upload') }}"
-            >
-                Smart Upload
-            </a>
+        @if ($activeTransmittalSection === 'transmittals')
+            <div class="heading-actions">
+                <a
+                    class="button primary smart-upload-button"
+                    href="{{ route('transmittals.smart-upload') }}"
+                >
+                    Smart Upload
+                </a>
 
-            <button
-                class="button primary add-button"
-                type="button"
-                data-open-drawer
-            >
-                <span class="button-plus">＋</span>
-                Add Transmittal
-            </button>
-        </div>
+                <button
+                    class="button primary add-button"
+                    type="button"
+                    data-open-drawer
+                >
+                    <span class="button-plus">＋</span>
+                    Add Transmittal
+                </button>
+            </div>
+        @endif
     </div>
+
+    @if ($canViewTransmittalRecordsTab)
+        <nav class="mb-5 flex items-center gap-6 border-b border-gray-200 text-sm font-medium" aria-label="Transmittal module sections">
+            <a
+                href="{{ route('transmittal.index') }}"
+                class="border-b-2 pb-3 transition {{ $activeTransmittalSection === 'transmittals' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800' }}"
+                @if ($activeTransmittalSection === 'transmittals') aria-current="page" @endif
+            >
+                Transmittals
+            </a>
+            <a
+                href="{{ route('transmittal.index', ['section' => 'records']) }}"
+                class="border-b-2 pb-3 transition {{ $activeTransmittalSection === 'records' ? 'border-blue-600 text-blue-600 font-semibold' : 'border-transparent text-gray-500 hover:text-gray-800' }}"
+                @if ($activeTransmittalSection === 'records') aria-current="page" @endif
+            >
+                Records
+            </a>
+        </nav>
+    @endif
+
+    @if ($activeTransmittalSection === 'records')
+        @include('records.partials.module-records-section', [
+            'module' => 'transmittal',
+            'baseRoute' => route('transmittal.index'),
+        ])
+    @else
 
     {{-- Summary Cards --}}
     <div class="metric-row">
@@ -317,11 +356,12 @@
     @include('transmittals._form-drawer', [
         'transmittal' => $editTransmittal,
     ])
+    @endif
 </div>
 @endsection
 
 @push('scripts')
-    @if (request()->boolean('add') || $editTransmittal)
+    @if (($activeTransmittalSection ?? 'transmittals') === 'transmittals' && (request()->boolean('add') || $editTransmittal))
         <script>
             document.addEventListener('DOMContentLoaded', () => {
                 document.querySelector('.add-button')?.click();

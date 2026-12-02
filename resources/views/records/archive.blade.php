@@ -16,7 +16,7 @@
 
             <div class="mb-3 rounded-lg border border-ordo-blue-border bg-[#f4f7ff] px-3 py-2.5 text-[9px] leading-[1.6] text-[#315fce]">
                 <b>Nothing here was deleted.</b>
-                An archived record keeps its Document Reference, its Record Unit and its
+                An archived record keeps its Record ID, its Record Unit and its
                 activity trail, and stays counted against the company's allocation. Restoring
                 returns it to the active register without renumbering or re-allocating anything.
             </div>
@@ -26,7 +26,6 @@
                     <thead>
                         <tr class="bg-[#f8fafc] text-xs font-semibold uppercase tracking-wider text-gray-600">
                             <th class="px-3.5 py-3">Record ID</th>
-                            <th class="px-3.5 py-3">Doc Ref</th>
                             <th class="px-3.5 py-3">Document Title</th>
                             <th class="px-3.5 py-3">Classification</th>
                             <th class="px-3.5 py-3">Index</th>
@@ -38,11 +37,7 @@
                         @forelse ($archived as $record)
                             <tr class="border-b border-ordo-line text-xs md:text-sm">
                                 <td class="px-3.5 py-3 font-mono text-xs text-gray-500">
-                                    {{ $record->id }}
-                                </td>
-
-                                <td class="px-3.5 py-3">
-                                    <x-ordo.docref :reference="$record->document_reference" />
+                                    {{ $record->record_number ?: $record->id }}
                                 </td>
 
                                 <td class="max-w-[280px] truncate px-3.5 py-3 font-semibold text-gray-900">
@@ -75,7 +70,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7">
+                                <td colspan="6">
                                     <x-ordo.empty message="No archived records." />
                                 </td>
                             </tr>

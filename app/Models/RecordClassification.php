@@ -31,6 +31,22 @@ class RecordClassification extends Model
         return $this->hasMany(RecordIndex::class);
     }
 
+    public function nextIndexCode(iterable $codes): ?string
+    {
+        $prefix = $this->code.'-';
+        $next = 1;
+
+        foreach ($codes as $code) {
+            if (str_starts_with($code, $prefix) && ctype_digit($suffix = substr($code, strlen($prefix)))) {
+                $next = max($next, (int) $suffix + 1);
+            }
+        }
+
+        $code = $prefix.str_pad((string) $next, 2, '0', STR_PAD_LEFT);
+
+        return strlen($code) <= 20 ? $code : null;
+    }
+
     /**
      * The plain text this Classification's whole block is searched against.
      *

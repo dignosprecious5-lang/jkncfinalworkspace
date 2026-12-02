@@ -14,6 +14,19 @@
     <style>
         [x-cloak] { display: none !important; }
 
+        .records-content, .records-sidebar { font-size: 1rem; }
+        :is(.records-content, .records-sidebar, .records-setup) :is(
+            .text-xs, [class~="text-[8px]"], [class~="text-[9px]"], [class~="text-[10px]"],
+            [class~="text-[11px]"], [class~="text-[12px]"]
+        ) { font-size: .875rem; line-height: 1.4; }
+        :is(.records-content, .records-sidebar, .records-setup) :is(
+            .text-sm, [class~="text-[13px]"], [class~="text-[14px]"], [class~="text-[15px]"], [class~="md:text-sm"]
+        ) { font-size: 1rem; line-height: 1.4; }
+        :is(.records-content, .records-sidebar, .records-setup) :is(.text-base, [class~="text-[16px]"]) {
+            font-size: 1.125rem; line-height: 1.4;
+        }
+        .records-content h1 { font-size: 1.75rem; }
+
         .ql-toolbar.ql-snow {
             border-top-left-radius: 0.5rem;
             border-top-right-radius: 0.5rem;
@@ -42,8 +55,11 @@
         }
     </style>
 
+    <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
     @if(file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
         @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @elseif(!request()->routeIs('records.*'))
+        <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     @endif
     @stack('styles')
 </head>
@@ -51,11 +67,6 @@
 <body class="h-full bg-gray-50 font-sans flex flex-col overflow-hidden">
     @php
         $user = Auth::user();
-        $notificationsEnabled = \Illuminate\Support\Facades\Schema::hasTable('notifications');
-        $unreadNotifications = $notificationsEnabled
-            ? $user->unreadNotifications()->latest()->take(8)->get()
-            : collect();
-        $unreadNotificationCount = $notificationsEnabled ? $user->unreadNotifications()->count() : 0;
         $canSeeCrmModules = !$user->isClient();
 
         $canSeeAdminIcon =
@@ -523,7 +534,7 @@
 
         <!-- SECOND SIDEBAR -->
         @if(request()->routeIs('records*'))
-            <aside class="w-72 shrink-0 h-full bg-white border-r border-gray-200 flex flex-col">
+            <aside class="records-sidebar w-72 shrink-0 h-full bg-white border-r border-gray-200 flex flex-col">
                 <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                     <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Record-Manager</p>
                 </div>
@@ -1499,8 +1510,6 @@
         @include('records.partials.setup-modal')
     @endif
 
-    <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/collapse@3.x.x/dist/cdn.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
     @stack('scripts')
 </body>

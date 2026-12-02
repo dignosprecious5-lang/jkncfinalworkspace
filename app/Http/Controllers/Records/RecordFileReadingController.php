@@ -8,6 +8,8 @@ use App\Jobs\ProcessIntakeOcr;
 use App\Models\RecordActivityLog;
 use App\Models\RecordFile;
 use App\Services\CompanyContext;
+use App\Services\Records\DocumentIntelligenceService;
+use App\Services\Records\ModuleRecordsDirectoryService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -150,6 +152,12 @@ class RecordFileReadingController extends Controller
      */
     private function state(RecordFile $file): JsonResponse
     {
+        $intake = $file->record_intake_item_id ? $file->intakeItem()->where('tenant_id', $file->tenant_id)
+            ->where('company_id', $file->company_id)->first() : null;
+        $detectedClient = $intake && ! $file->record_id && $file->ocr_status->isTerminal() && filled($file->ocr_text)
+            ? app(DocumentIntelligenceService::class)->detectClient($file->ocr_text, app(ModuleRecordsDirectoryService::class)->clients())
+            : null;
+
         return response()->json([
             'id' => (string) $file->id,
             'ocrStatus' => $file->ocr_status->value,
@@ -158,6 +166,13 @@ class RecordFileReadingController extends Controller
             'ocrError' => str_starts_with((string) $file->ocr_error, 'claim:') ? null : $file->ocr_error,
             'ocrText' => $file->ocr_text,
             'ocrCompletedAt' => $file->ocr_completed_at?->format('Y-m-d H:i'),
+            'suggestedTitle' => $intake?->title,
+            'detectedClient' => $detectedClient,
+            'suggestedExternalReference' => $intake?->external_reference_number,
+            'suggestedClassificationId' => $intake?->suggested_classification_id,
+            'suggestedIndexId' => $intake?->suggested_index_id,
+            'suggestedSource' => $intake?->source,
+            'suggestedDocumentDate' => $intake?->document_date?->format('Y-m-d'),
         ]);
     }
 }

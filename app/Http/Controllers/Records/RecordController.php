@@ -10,6 +10,7 @@ use App\Models\Record;
 use App\Models\RecordActivityLog;
 use App\Models\RecordFile;
 use App\Models\RecordLink;
+use App\Services\Records\ModuleRecordsDirectoryService;
 use App\Services\Records\RecordFileStreamer;
 use App\Services\Records\RecordLookups;
 use App\Services\Records\RecordSearchService;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class RecordController extends Controller
 {
     /**
-     * The 11 columns shown in the register, in order. The CSV export mirrors this exactly.
+     * Columns in the register's CSV export.
      */
     private const EXPORT_HEADERS = [
         'Doc Ref', 'Record ID', 'Title', 'Classification', 'Index',
@@ -37,24 +38,36 @@ class RecordController extends Controller
         private readonly RecordLookups $lookups,
         private readonly RecordSearchService $search,
         private readonly RecordFileStreamer $streamer,
+        private readonly ModuleRecordsDirectoryService $companyDirectory,
     ) {}
 
     public function index(Request $request): View
     {
         $filters = $this->filters($request);
+        $clients = $this->companyDirectory->clients();
+        $clientsById = $clients->keyBy('id');
 
-        $records = $this->filtered($filters)->paginate(25)->withQueryString();
+        $records = $this->filtered($filters, $clients)->paginate(25)->withQueryString();
+        $sources = $this->lookups->sources()->pluck('name')
+            ->merge($this->search->scoped()->whereNotNull('source')->where('source', '!=', '')->distinct()->pluck('source'))
+            ->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+        $recordClients = $records->getCollection()->mapWithKeys(function (Record $record) use ($clientsById, $filters): array {
+            $clientId = $filters['client'] ?: $this->companyDirectory->resolveVerifiedRecordCompanyId($record, $clientsById);
+            $client = $clientsById->get($clientId);
+
+            return [$record->id => $client ? ($client->company_name ?: $client->name) : null];
+        });
 
         return view('records.index', [
             'title' => 'All Records',
             'records' => $records,
-            'classifications' => $this->lookups->classifications(),
-            'indexesByClassification' => $this->lookups->indexesByClassification(),
+            'clients' => $clients,
+            'recordClients' => $recordClients,
             'indexes' => $this->lookups->indexes(),
-            'sources' => $this->lookups->sources(),
+            'sources' => $sources,
             'sourceOptions' => $this->lookups->documentSources(),
             'filters' => $filters,
-            'workspaceRecords' => $this->workspace($records->getCollection()),
+            'workspaceRecords' => $this->workspace($records->getCollection(), $recordClients),
             'pickerUrl' => route('records.links.picker', ['record' => '__record__']),
             'reReadUrl' => route('records.files.re-read', ['file' => '__file__']),
             'fileStatusUrl' => route('records.files.status', ['file' => '__file__']),
@@ -76,10 +89,12 @@ class RecordController extends Controller
      * @param  Collection<int, Record>  $records
      * @return array<int, array<string, mixed>>
      */
-    private function workspace(Collection $records): array
+    private function workspace(Collection $records, Collection $recordClients): array
     {
         return $records->map(fn (Record $record): array => [
             'id' => (string) $record->id,
+            'recordNumber' => $record->record_number ?: $record->document_reference,
+            'clientName' => $recordClients->get($record->id),
             'documentReference' => $record->document_reference,
             'title' => $record->title,
             'status' => $record->status->value,
@@ -243,7 +258,9 @@ class RecordController extends Controller
      */
     private function filters(Request $request): array
     {
-        return RecordSearchService::normalise($request->query());
+        $client = $request->query('client');
+
+        return RecordSearchService::normalise($request->query()) + ['client' => is_string($client) ? trim($client) : ''];
     }
 
     /**
@@ -251,9 +268,16 @@ class RecordController extends Controller
      *
      * @param  array<string, string>  $filters
      */
-    private function filtered(array $filters): Builder
+    private function filtered(array $filters, ?Collection $clients = null): Builder
     {
-        return $this->search->search($filters)
+        $query = $this->search->search($filters);
+
+        if ($filters['client'] !== '') {
+            $authorizedIds = ($clients ?? $this->companyDirectory->clients())->pluck('id')->map(fn ($id): string => (string) $id)->all();
+            $this->companyDirectory->applyVerifiedCompanyScope($query, $authorizedIds, $filters['client']);
+        }
+
+        return $query
             ->withCount('links')
             // The workspace payload reads all five of these on every row of the
             // page. Eager loading them keeps the page at a fixed number of queries

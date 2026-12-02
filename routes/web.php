@@ -813,6 +813,12 @@ Route::middleware(['auth', 'prevent-back-history', \App\Http\Middleware\EnsurePa
     |--------------------------------------------------------------------------
     */
     Route::get('/company', [CompanyController::class, 'index'])->name('company.index');
+    Route::get('/company/records/files/{file}/preview', [\App\Http\Controllers\Records\ModuleRecordFileController::class, 'previewCompanyFile'])
+        ->middleware('ordo.context')
+        ->name('company.records.files.preview');
+    Route::get('/company/records/files/{file}/download', [\App\Http\Controllers\Records\ModuleRecordFileController::class, 'downloadCompanyFile'])
+        ->middleware('ordo.context')
+        ->name('company.records.files.download');
     Route::get('/company/contacts/search', [CompanyController::class, 'searchRoleContacts'])->name('company.contacts.search');
     Route::post('/company', [CompanyController::class, 'store'])->name('company.store');
     Route::post('/company/custom-fields', [CompanyController::class, 'storeCustomField'])->name('company.custom-fields.store');
@@ -1375,6 +1381,12 @@ Route::middleware(['auth', 'prevent-back-history', \App\Http\Middleware\EnsurePa
     |--------------------------------------------------------------------------
     */
     Route::get('/transmittal', [\App\Http\Controllers\TransmittalV2\TransmittalController::class, 'index'])->name('transmittal.index');
+    Route::get('/transmittal/records/files/{file}/preview', [\App\Http\Controllers\Records\ModuleRecordFileController::class, 'previewTransmittalFile'])
+        ->middleware([\App\Http\Middleware\TransmittalV2\EnsureTransmittalV2Enabled::class, 'ordo.context'])
+        ->name('transmittal.records.files.preview');
+    Route::get('/transmittal/records/files/{file}/download', [\App\Http\Controllers\Records\ModuleRecordFileController::class, 'downloadTransmittalFile'])
+        ->middleware([\App\Http\Middleware\TransmittalV2\EnsureTransmittalV2Enabled::class, 'ordo.context'])
+        ->name('transmittal.records.files.download');
 
     Route::post('/transmittal/ocr/analyze', [\App\Http\Controllers\TransmittalOcrController::class, '__invoke'])
         ->middleware('throttle:5,1,transmittal-ocr:')

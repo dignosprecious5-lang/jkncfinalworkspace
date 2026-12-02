@@ -15,6 +15,8 @@
     @csrf
     @method('PUT')
 
+    <p class="mb-3 text-sm text-ordo-muted">These settings format the Record ID assigned when a document is filed. For example, prefix REC, year enabled, six digits, and next sequence 42 produce REC-{{ now()->year }}-000042. The sequence advances on filing and existing Record IDs stay the same.</p>
+
     <div class="grid grid-cols-2 gap-3 max-[620px]:grid-cols-1">
         <x-ordo.field label="Record Prefix">
             <input type="text" name="record_prefix" id="numPrefix" maxlength="10" required

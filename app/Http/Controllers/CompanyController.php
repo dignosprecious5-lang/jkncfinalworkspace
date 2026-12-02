@@ -32,6 +32,11 @@ class CompanyController extends Controller
 {
     public function index(Request $request): View
     {
+        if ($request->query('section') === 'records') {
+            return view('company.company', ['activeCompanySection' => 'records']
+                + app(\App\Services\Records\ModuleRecordsDirectoryService::class)->buildTabViewData($request, 'company'));
+        }
+
         $search = trim((string) $request->query('search', ''));
         $typeFilter = trim((string) $request->query('type', 'All'));
         $perPage = (int) $request->query('per_page', 10);

@@ -63,6 +63,11 @@ class TransmittalController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
+        if ($request->query('section') === 'records') {
+            return view('transmittals.index', ['activeTransmittalSection' => 'records']
+                + app(\App\Services\Records\ModuleRecordsDirectoryService::class)->buildTabViewData($request, 'transmittal'));
+        }
+
         $query = $this->visibleTransmittalQuery($request)
             ->with(['preparer', 'recipients'])
             ->withCount(['recipients', 'documents', 'proofs', 'receipts'])

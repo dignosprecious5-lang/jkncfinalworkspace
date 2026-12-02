@@ -16,7 +16,7 @@
          'linkedIds' => $linkedIds,
          'candidates' => $candidates,
      ]))"
-     x-on:ordo:link-open.window="openFor($event.detail?.id)"
+     x-init="openFor(sourceId)"
      x-on:keydown.escape.window="if (open) close()"
      x-on:click.self="close()"
      x-show="open" x-cloak>

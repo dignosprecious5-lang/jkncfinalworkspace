@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\OcrStatus;
 use App\Models\RecordFile;
+use App\Models\RecordIntakeItem;
 use App\Services\Records\DocumentTextExtractor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
@@ -114,20 +115,32 @@ class ProcessIntakeOcr implements ShouldQueue
                 ->find($this->recordIntakeItemId);
 
             if ($item) {
-                $detected = app(\App\Services\Records\DocumentIntelligenceService::class)->detect($item);
-                $updates = [];
-                if (blank($item->suggested_classification_id) && ! empty($detected['classification_id'])) {
-                    $updates['suggested_classification_id'] = $detected['classification_id'];
-                    $updates['suggested_index_id'] = $detected['index_id'];
-                }
-                if (blank($item->source) && ! empty($detected['source'])) {
-                    $updates['source'] = $detected['source'];
-                }
-                if (blank($item->document_date) && ! empty($detected['document_date'])) {
-                    $updates['document_date'] = $detected['document_date'];
-                }
-                if (! empty($updates)) {
-                    $item->forceFill($updates)->save();
+                $masterFile = $item->files()->where('file_role', 'master')->first() ?? $item->files()->first();
+
+                if ($masterFile && filled($masterFile->ocr_text)) {
+                    $detected = app(\App\Services\Records\DocumentIntelligenceService::class)->detect($item);
+                    $updates = [];
+
+                    $defaultStem = pathinfo((string) $masterFile->original_name, PATHINFO_FILENAME);
+                    if (! empty($detected['title']) && (blank($item->title) || strcasecmp(trim((string) $item->title), trim($defaultStem)) === 0)) {
+                        $updates['title'] = mb_substr((string) $detected['title'], 0, 255);
+                    }
+                    if (blank($item->external_reference_number) && ! empty($detected['external_reference_number'])) {
+                        $updates['external_reference_number'] = $detected['external_reference_number'];
+                    }
+                    if (blank($item->suggested_classification_id) && ! empty($detected['classification_id'])) {
+                        $updates['suggested_classification_id'] = $detected['classification_id'];
+                        $updates['suggested_index_id'] = $detected['index_id'];
+                    }
+                    if (blank($item->source) && ! empty($detected['source'])) {
+                        $updates['source'] = $detected['source'];
+                    }
+                    if (blank($item->document_date) && ! empty($detected['document_date'])) {
+                        $updates['document_date'] = $detected['document_date'];
+                    }
+                    if (! empty($updates)) {
+                        $item->forceFill($updates)->save();
+                    }
                 }
             }
         } catch (Throwable) {

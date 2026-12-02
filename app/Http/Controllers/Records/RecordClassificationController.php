@@ -12,7 +12,9 @@ use App\Services\Records\RecordLookups;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -52,7 +54,16 @@ class RecordClassificationController extends Controller
             ->where('company_id', $companyId)
             ->with(['indexes' => fn ($query) => $query->orderBy('sort_order')->orderBy('code')])
             ->orderBy('code')
-            ->get();
+            ->get()
+            ->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+
+        $classifications->each(function (RecordClassification $classification): void {
+            $classification->setRelation(
+                'indexes',
+                $classification->indexes->sortBy('code', SORT_NATURAL | SORT_FLAG_CASE)->values()
+            );
+        });
 
         return view('records.classifications', [
             'title' => 'Classifications',
@@ -65,6 +76,7 @@ class RecordClassificationController extends Controller
                 // block is shown or hidden as a unit so a hit on an Index Code
                 // keeps its parent Classification on screen.
                 'text' => $classification->searchText(),
+                'nextIndexCode' => $classification->nextIndexCode($classification->indexes->pluck('code')),
             ])->values()->all(),
             'canManage' => Gate::allows('manageScheme'),
         ]);
@@ -103,28 +115,36 @@ class RecordClassificationController extends Controller
             throw (new ModelNotFoundException)->setModel(RecordClassification::class);
         }
 
-        $sortOrder = (int) RecordIndex::query()
-            ->where('record_classification_id', $parent->getKey())
-            ->max('sort_order');
+        $index = DB::transaction(function () use ($parent, $request): RecordIndex {
+            $parent = RecordClassification::query()
+                ->where('tenant_id', $parent->tenant_id)
+                ->where('company_id', $parent->company_id)
+                ->lockForUpdate()->findOrFail($parent->getKey());
+            $indexes = $parent->indexes()->get(['code', 'sort_order']);
+            $code = $request->boolean('auto_code')
+                ? $parent->nextIndexCode($indexes->pluck('code'))
+                : trim((string) $request->validated('code'));
 
-        $index = RecordIndex::query()->create([
-            'tenant_id' => $parent->tenant_id,
-            'company_id' => $parent->company_id,
-            'record_classification_id' => $parent->getKey(),
-            'code' => trim((string) $request->input('code')),
-            'name' => trim((string) $request->input('name')),
-            'description' => $request->input('description'),
-            // New indexes land after the existing ones rather than jumping to
-            // the front of the drawer every time one is added.
-            'sort_order' => $sortOrder + 1,
-            'is_active' => true,
-        ]);
+            if ($code === null || $indexes->contains('code', $code)) {
+                throw ValidationException::withMessages(['code' => 'An available Sub Code could not be assigned.']);
+            }
+
+            return $parent->indexes()->create([
+                'tenant_id' => $parent->tenant_id,
+                'company_id' => $parent->company_id,
+                'code' => $code,
+                'name' => trim((string) $request->validated('name')),
+                'description' => $request->validated('description'),
+                'sort_order' => (int) $indexes->max('sort_order') + 1,
+                'is_active' => true,
+            ]);
+        });
 
         $this->forgetLookups();
 
         return back()
             ->with('setup_tab', 'classifications')
-            ->with('status', sprintf('Index %s was added under %s.', $request->input('code'), $parent->code));
+            ->with('status', sprintf('Index %s was added under %s.', $index->code, $parent->code));
     }
 
     public function updateClassification(Request $request, string $classification): RedirectResponse

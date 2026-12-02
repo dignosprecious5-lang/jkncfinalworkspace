@@ -17,6 +17,7 @@ use App\Support\DocumentReferenceGenerator;
 use App\Support\RecordNumberGenerator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 
@@ -86,6 +87,11 @@ class RecordFilingService
 
             $this->guardItemIsOpen($locked, $tenantId, $companyId);
 
+            $clientId = $attributes['client_id'] ?? null;
+            if ($clientId !== null && ! Company::query()->where('tenant_id', $tenantId)->whereKey($clientId)->exists()) {
+                throw ValidationException::withMessages(['client_id' => 'Select a client from the active Company directory.']);
+            }
+
             $classification = $this->resolveClassification($attributes['record_classification_id'] ?? null, $tenantId, $companyId);
             $index = $this->resolveIndex(
                 $attributes['record_index_id'] ?? null,
@@ -104,6 +110,7 @@ class RecordFilingService
             $record = Record::query()->create([
                 'tenant_id' => $tenantId,
                 'company_id' => $companyId,
+                'client_id' => $clientId,
                 'record_classification_id' => $classification->id,
                 'record_index_id' => $index->id,
                 'record_intake_item_id' => $locked->id,

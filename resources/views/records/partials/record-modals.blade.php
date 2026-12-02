@@ -55,11 +55,8 @@
                     <section>
                         <h4 class="mb-2 border-b border-ordo-line pb-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-[#344054]">Basic Document Information</h4>
                         <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
-                            <x-ordo.field label="Document Ref.">
-                                <input type="text" disabled x-bind:value="current ? (current.documentReference ?? '—') : ''" />
-                            </x-ordo.field>
                             <x-ordo.field label="Record ID">
-                                <input type="text" disabled x-bind:value="current ? current.id : ''" />
+                                <input type="text" disabled x-bind:value="current ? (current.recordNumber || current.documentReference || '—') : ''" />
                             </x-ordo.field>
                             <x-ordo.field label="Classification Code">
                                 <input type="text" disabled x-bind:value="current ? (current.classificationCode ?? '') : ''" />

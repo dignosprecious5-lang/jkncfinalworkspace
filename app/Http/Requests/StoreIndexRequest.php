@@ -21,6 +21,16 @@ use Illuminate\Validation\Rule;
  */
 class StoreIndexRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $parent = $this->input('classification');
+        $suffix = $this->input('sub_number');
+
+        if (is_string($parent) && is_string($suffix) && preg_match('/^[0-9]+$/D', $suffix)) {
+            $this->merge(['code' => trim($parent).'-'.str_pad($suffix, 2, '0', STR_PAD_LEFT)]);
+        }
+    }
+
     public function authorize(): bool
     {
         return app(RecordClassificationPolicy::class)->create($this->user());
@@ -34,7 +44,10 @@ class StoreIndexRequest extends FormRequest
         $parentId = $this->parent()?->getKey();
 
         return [
+            'sub_number' => ['sometimes', 'required', 'string', 'regex:/^[0-9]+$/D'],
+            'auto_code' => ['sometimes', 'boolean'],
             'code' => [
+                Rule::excludeIf($this->boolean('auto_code')),
                 'required',
                 'string',
                 'max:20',

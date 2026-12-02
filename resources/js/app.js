@@ -3,8 +3,11 @@ import { PDFDocument } from 'pdf-lib';
 import { compressUploadFile, formatUploadSize } from './upload-compression';
 import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate';
 import Alpine from 'alpinejs';
+import { recordsDocumentViewer } from './records-pdf-preview';
 
 window.Alpine = Alpine;
+
+Alpine.data('recordsDocumentViewer', recordsDocumentViewer);
 
 Alpine.data('cameraCapture', () => ({
     open: false,
@@ -474,6 +477,7 @@ Alpine.data('bulkClassify', (indexesByClassification) => ({
     open: false,
     classificationId: '',
     indexId: '',
+    source: '',
 
     get availableIndexes() {
         return indexOptions(indexesByClassification, this.classificationId);
@@ -487,6 +491,7 @@ Alpine.data('bulkClassify', (indexesByClassification) => ({
         this.open = false;
         this.classificationId = '';
         this.indexId = '';
+        this.source = '';
     },
 }));
 
@@ -557,6 +562,19 @@ function documentReading() {
         reReadPoll: null,
         ocrSearchQuery: '',
         showOcrSearch: false,
+        previewFileId: '',
+
+        previewFiles() {
+            return this.current?.files ?? [];
+        },
+
+        previewFile() {
+            return this.previewFiles().find(file => String(file.id) === this.previewFileId) ?? this.master ?? null;
+        },
+
+        documentHolderFile() {
+            return this.pane === 'ocr' ? this.master : this.previewFile();
+        },
 
         openOcrSearch() {
             this.showOcrSearch = true;
@@ -584,8 +602,8 @@ function documentReading() {
             return String(str ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         },
 
-        get highlightedOcrText() {
-            const raw = this.master?.ocrText ?? '';
+        highlightedOcrText() {
+            const raw = this.getReadableFile()?.ocrText ?? '';
             if (! raw) {
                 return '';
             }
@@ -594,11 +612,14 @@ function documentReading() {
                 return this.escapeHtml(raw);
             }
             const regex = new RegExp(`(${this.escapeRegex(q)})`, 'gi');
-            return this.escapeHtml(raw).replace(regex, '<mark class="bg-amber-200 text-slate-900 rounded px-0.5 font-bold">$1</mark>');
+            return raw.split(regex).map((part, index) => {
+                const escaped = this.escapeHtml(part);
+                return index % 2 === 1 ? `<mark class="bg-amber-200 text-slate-900 rounded px-0.5 font-bold">${escaped}</mark>` : escaped;
+            }).join('');
         },
 
-        get ocrMatchCount() {
-            const raw = this.master?.ocrText ?? '';
+        ocrMatchCount() {
+            const raw = this.getReadableFile()?.ocrText ?? '';
             const q = (this.ocrSearchQuery || '').trim();
             if (! raw || ! q) {
                 return 0;
@@ -607,26 +628,22 @@ function documentReading() {
             return matches ? matches.length : 0;
         },
 
-        /**
-         * The file this pane is showing, or null when there is nothing to read.
-         *
-         * Overridden by whichever component spreads this in; both already expose a
-         * `master` getter, and this reads it rather than assuming a shape.
-         */
-        get readableFile() {
+        scrollToFirstOcrMatch() {
+            this.$nextTick(() => {
+                const container = this.$refs?.recordOcrBody || this.$refs?.classifyOcrBody;
+                const firstMark = container?.querySelector('mark');
+                if (firstMark) {
+                    firstMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+        },
+
+        getReadableFile() {
             return this.master ?? null;
         },
 
-        /**
-         * The wording shown when a read finished without producing text.
-         *
-         * Prefers the reason the server recorded. It is more useful than anything
-         * written here and it is the truth: until extraction exists the file
-         * genuinely was not read, and saying "no text available" without that
-         * would make a working queue look like a fault.
-         */
         ocrEmptyMessage() {
-            const file = this.readableFile;
+            const file = this.getReadableFile();
 
             return file?.ocrError
                 ? file.ocrError
@@ -664,7 +681,7 @@ function documentReading() {
         },
 
         readingUrls() {
-            const file = this.readableFile;
+            const file = this.getReadableFile();
 
             if (! file || ! this.reReadUrl || ! this.statusUrl) {
                 return null;
@@ -794,7 +811,7 @@ function documentReading() {
          * Move the bar and copy onto whatever the server says is true.
          */
         applyReadingState(state) {
-            const file = this.readableFile;
+            const file = this.getReadableFile();
 
             if (file) {
                 file.ocrStatus = state.ocrStatus;
@@ -816,6 +833,34 @@ function documentReading() {
             this.reReadStatus = state.ocrText
                 ? 'Read complete. Extracted text is available.'
                 : 'Read complete. No text was extracted.';
+
+            if (this.form && this.current) {
+                this.applyDetectedClient?.(state.detectedClient ?? null);
+                if (state.suggestedTitle) {
+                    const defaultStem = String(file?.name || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+                    if (! this.form.title || this.form.title.trim().toLowerCase() === defaultStem) {
+                        this.form.title = state.suggestedTitle;
+                    }
+                }
+                if (state.suggestedExternalReference && ! this.form.external_reference_number) {
+                    this.form.external_reference_number = state.suggestedExternalReference;
+                }
+                if (state.suggestedClassificationId && ! this.form.record_classification_id) {
+                    this.form.record_classification_id = String(state.suggestedClassificationId);
+                }
+                if (state.suggestedIndexId && ! this.form.record_index_id) {
+                    this.form.record_index_id = String(state.suggestedIndexId);
+                }
+                if (state.suggestedSource && ! this.form.source) {
+                    this.setDetectedSource?.(state.suggestedSource);
+                }
+                if (state.suggestedDocumentDate && ! this.form.document_date) {
+                    this.form.document_date = state.suggestedDocumentDate;
+                }
+                if (typeof this.autoDetectFields === 'function') {
+                    this.autoDetectFields(this.current);
+                }
+            }
 
             this.reReadMessage = state.ocrText
                 ? ''
@@ -992,8 +1037,7 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
         }
 
         return [
-            record.documentReference ? `DOC REF ${record.documentReference}` : null,
-            record.id,
+            record.recordNumber || record.documentReference,
             record.indexLabel || null,
         ].filter(Boolean).join(' • ');
     },
@@ -1040,19 +1084,15 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
         return `${unit ? value.toFixed(1) : value} ${units[unit]}`;
     },
 
-    masterMeta() {
-        if (! this.master) {
+    masterMeta(file = this.master) {
+        if (!file) {
             return 'File information';
         }
 
-        const parts = [this.master.documentType, this.humanSize(this.master.sizeBytes)];
+        const parts = [file.documentType, this.humanSize(file.sizeBytes)];
 
-        if (this.master.pageCount) {
-            parts.push(`${this.master.pageCount} page(s)`);
-        }
-
-        if (this.current?.documentReference) {
-            parts.push(`DOC REF ${this.current.documentReference}`);
+        if (file.pageCount) {
+            parts.push(`${file.pageCount} page(s)`);
         }
 
         return parts.filter(Boolean).join(' • ');
@@ -1081,6 +1121,43 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
         this.resetReading();
 
         this.current = record;
+        this.previewFileId = String(this.master?.id ?? '');
+        this.activeTab = 'overview';
+        this.pane = 'preview';
+        this.pickerError = null;
+        this.open = true;
+    },
+
+    syncRecords(nextRecords) {
+        const list = Array.isArray(nextRecords) ? nextRecords : [];
+        this.records = list;
+        Alpine.store('recordWorkspace', list);
+    },
+
+    /**
+     * Named `show` rather than `open` on purpose.
+     *
+     * This component also declares `open` as its visibility state. A duplicate
+     * key in an object literal means the later one wins, so the method would have
+     * displaced the state; the first `this.open = true` then wrote a boolean over
+     * the method, and every later x-on:ordo:record-open call threw
+     * "open is not a function". The drawer worked exactly once per page load:
+     * open a record, close it, and nothing would open again. Splitting the two
+     * names removes the collision rather than documenting it.
+     */
+    show(id) {
+        const record = this.records.find((candidate) => String(candidate.id) === String(id));
+
+        if (! record) {
+            return;
+        }
+
+        // A previous read on another record must not leave its progress showing
+        // against this one.
+        this.resetReading();
+
+        this.current = record;
+        this.previewFileId = String(this.master?.id ?? '');
         this.activeTab = 'overview';
         this.pane = 'preview';
         this.pickerError = null;
@@ -1115,15 +1192,11 @@ Alpine.data('recordDrawer', (records, pickerUrl, reReadUrl, statusUrl, supportin
                 throw new Error('The record picker could not be loaded.');
             }
 
-            this.pickerHtml = await response.text();
+            const html = await response.text();
+            if (this.current?.id === id) {
+                this.pickerHtml = html;
+            }
 
-            this.$nextTick(() => {
-                const modalEl = document.getElementById('recordPickerModal');
-                if (modalEl && window.Alpine) {
-                    window.Alpine.initTree(modalEl);
-                }
-                window.dispatchEvent(new CustomEvent('ordo:link-open', { detail: { id: String(id) } }));
-            });
         } catch (e) {
             this.pickerHtml = '';
             this.pickerError = e?.message ?? 'The record picker could not be loaded.';
@@ -1448,6 +1521,83 @@ Alpine.data('auditDrawer', (entries) => ({
     },
 }));
 
+Alpine.data('recordRegisterFilter', (baseUrl, exportBaseUrl, initialFilters) => ({
+    baseUrl: baseUrl ?? '/records',
+    exportBaseUrl: exportBaseUrl ?? '/records/export',
+    initialFilters: initialFilters ?? {},
+    filters: { ...initialFilters },
+    loading: false,
+    requestSeq: 0,
+
+    queryString() {
+        const params = new URLSearchParams();
+        Object.entries(this.filters).forEach(([key, value]) => {
+            const trimmed = String(value ?? '').trim();
+            if (trimmed !== '') {
+                params.set(key, trimmed);
+            }
+        });
+        return params.toString();
+    },
+
+    exportUrl() {
+        const qs = this.queryString();
+        return qs ? `${this.exportBaseUrl}?${qs}` : this.exportBaseUrl;
+    },
+
+    async apply() {
+        const seq = ++this.requestSeq;
+        const qs = this.queryString();
+        const url = qs ? `${this.baseUrl}?${qs}` : this.baseUrl;
+
+        this.loading = true;
+
+        try {
+            const response = await fetch(url, {
+                headers: { Accept: 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin',
+            });
+
+            if (! response.ok || seq !== this.requestSeq) {
+                return;
+            }
+
+            const html = await response.text();
+            if (seq !== this.requestSeq) {
+                return;
+            }
+
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextResults = doc.querySelector('[data-records-results]');
+            const container = this.$refs?.results;
+
+            if (nextResults && container) {
+                container.innerHTML = nextResults.innerHTML;
+
+                const payloadEl = container.querySelector('[data-workspace-records]');
+                if (payloadEl) {
+                    try {
+                        const parsed = JSON.parse(payloadEl.textContent || '[]');
+                        window.dispatchEvent(new CustomEvent('ordo:records-updated', { detail: { records: parsed } }));
+                    } catch {
+                        // Keep existing drawer payload if JSON fails to parse.
+                    }
+                }
+
+                window.history.replaceState({}, '', url);
+            }
+        } catch {
+            // Fall back to regular navigation if fetch fails.
+            window.location.href = url;
+        } finally {
+            if (seq === this.requestSeq) {
+                this.loading = false;
+            }
+        }
+    },
+
+}));
+
 Alpine.data('reportBuilder', (indexesByCode, generateUrl, exportUrl, storeRunUrl, historyUrl) => ({
     selected: null,
     busy: false,
@@ -1703,6 +1853,8 @@ Alpine.data('classificationBrowser', (scheme) => ({
     mode: null,
     parent: '',
     scheme,
+    newSubName: '',
+    newSubDescription: '',
 
     // Helper state for Add Classification preset selection
     newClassification: {
@@ -1760,9 +1912,22 @@ Alpine.data('classificationBrowser', (scheme) => ({
         return (this.scheme ?? []).filter((entry) => this.matches(entry.text)).length;
     },
 
+    get formattedSubCode() {
+        return this.scheme?.find(entry => entry.code === this.parent)?.nextIndexCode ?? '';
+    },
+
+    setCreateKind(kind) {
+        this.mode = kind;
+        if (kind === 'index' && ! this.parent && Array.isArray(this.scheme) && this.scheme.length > 0) {
+            this.parent = this.scheme[0].code;
+        }
+    },
+
     open(mode, parent = '') {
         this.mode = mode;
-        this.parent = parent;
+        this.parent = parent || (mode === 'index' && Array.isArray(this.scheme) && this.scheme.length > 0 ? this.scheme[0].code : '');
+        this.newSubName = '';
+        this.newSubDescription = '';
         if (mode === 'classification') {
             this.newClassification = { code: '', name: '', description: '' };
         }
@@ -1798,27 +1963,6 @@ Alpine.data('classificationBrowser', (scheme) => ({
             sections: sec,
         };
         this.mode = 'edit_index';
-    },
-
-    selectStandardScheme(code) {
-        const presets = {
-            '101': { code: '101', name: 'Client Master File', description: 'Client master file and general client correspondence.' },
-            '201': { code: '201', name: 'Human Resources & Personnel', description: 'Employment memos, personnel notices, employee records.' },
-            '301': { code: '301', name: 'Entity & Ownership', description: 'Corporate entity documents, incorporation, GIS, minutes, board resolutions.' },
-            '401': { code: '401', name: 'BIR & Tax', description: 'BIR registrations, tax returns, assessments, Form 2303, Form 2307.' },
-            '601': { code: '601', name: 'Regulatory & Compliance', description: 'Permits, licenses, regulatory registrations and local government compliance.' },
-            '701': { code: '701', name: 'Finance', description: 'Financial statements, audits, management accounts, budgets.' },
-            '801': { code: '801', name: 'Banking', description: 'Bank statements, signatory cards, loan documents, banking agreements.' },
-            '901': { code: '901', name: 'Legal', description: 'Contracts, agreements, litigation records, legal opinions.' },
-            '1001': { code: '1001', name: 'Operations', description: 'Operational policies, procedures, SOP records, document control.' },
-            '1101': { code: '1101', name: 'Real Property Records', description: 'Property ownership, land titles, technical and cadastral records.' },
-            '2001': { code: '2001', name: 'Correspondence', description: 'Official written communications, memoranda, letters.' },
-        };
-        if (presets[code]) {
-            this.newClassification.code = presets[code].code;
-            this.newClassification.name = presets[code].name;
-            this.newClassification.description = presets[code].description;
-        }
     },
 
     close() {
@@ -1895,11 +2039,50 @@ Alpine.data('discardModal', () => ({
     },
 }));
 
-Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, sources, queueUrl, reReadUrl, statusUrl, initialItemId) => ({
+Alpine.data('intakeDetails', (items) => ({
+    open: false,
+    current: null,
+    items: items ?? [],
+
+    get currentFile() {
+        return currentMaster(this.current?.files ?? []);
+    },
+
+    openFor(id) {
+        const item = this.items.find((entry) => String(entry.id) === String(id));
+        if (! item) {
+            return;
+        }
+
+        this.current = item;
+        this.open = true;
+    },
+
+    humanSize(bytes) {
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        let value = bytes ?? 0;
+        let unit = 0;
+
+        while (value >= 1024 && unit < units.length - 1) {
+            value /= 1024;
+            unit += 1;
+        }
+
+        return `${unit ? value.toFixed(1) : value} ${units[unit]}`;
+    },
+
+    close() {
+        this.open = false;
+        this.current = null;
+    },
+}));
+
+Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, sources, queueUrl, reReadUrl, statusUrl, initialItemId, errors = {}) => ({
     ...documentReading(),
     open: false,
     pane: 'preview',
     current: null,
+    detectedClient: null,
     // The item to open on load, when the Integration tab's "Register" sent the
     // reader here with ?open=. Null on an ordinary visit.
     initialItemId: initialItemId ?? null,
@@ -1911,11 +2094,13 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
     reReadUrl: reReadUrl ?? '',
     statusUrl: statusUrl ?? '',
     form: {
+        client_id: '',
         record_classification_id: '',
         record_index_id: '',
         title: '',
         document_date: '',
         source: '',
+        source_other: '',
         external_reference_number: '',
         retention_period: '',
         identifiers: '',
@@ -1923,6 +2108,10 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
         signatories: '',
         financials: '',
         is_confidential: false,
+    },
+
+    fieldError(field) {
+        return errors[field]?.[0] ?? errors[field + '.0']?.[0] ?? '';
     },
 
     get master() {
@@ -2040,15 +2229,15 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
         return this.nextId() !== null;
     },
 
-    masterMeta() {
-        if (! this.master) {
+    masterMeta(file = this.master) {
+        if (!file) {
             return 'File information';
         }
 
-        const parts = [this.master.documentType, this.humanSize(this.master.sizeBytes)];
+        const parts = [file.documentType, this.humanSize(file.sizeBytes)];
 
-        if (this.master.pageCount) {
-            parts.push(`${this.master.pageCount} page(s)`);
+        if (file.pageCount) {
+            parts.push(`${file.pageCount} page(s)`);
         }
 
         return parts.filter(Boolean).join(' · ');
@@ -2087,13 +2276,17 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
 
         this.current = item;
         this.pane = 'preview';
+        this.previewFileId = String(this.master?.id ?? '');
+        this.detectedClient = item.detectedClient ?? null;
 
         this.form = {
+            client_id: this.detectedClient?.id ?? '',
             record_classification_id: item.suggestedClassificationId || '',
             record_index_id: item.suggestedIndexId || '',
             title: item.title || '',
             document_date: item.documentDate || '',
-            source: item.source || '',
+            source: '',
+            source_other: '',
             external_reference_number: item.externalReference || '',
             retention_period: '',
             identifiers: '',
@@ -2103,11 +2296,11 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
             is_confidential: false,
         };
 
-        if (! this.form.record_classification_id || ! this.form.source || ! this.form.document_date) {
-            this.autoDetectFields(item);
-        }
+        this.setDetectedSource(item.source);
+        this.autoDetectFields(item);
 
-        if (item.files?.[0] && (item.files[0].ocrStatus === 'queued' || item.files[0].ocrStatus === 'reading')) {
+        const masterFile = this.master;
+        if (masterFile && (masterFile.ocrStatus === 'queued' || masterFile.ocrStatus === 'reading')) {
             const urls = this.readingUrls();
             if (urls && urls.status) {
                 this.followReading(urls.status);
@@ -2117,15 +2310,117 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
         this.open = true;
     },
 
+    applyDetectedClient(client) {
+        if (this.form.client_id && !this.detectedClient) {
+            return;
+        }
+
+        this.detectedClient = client;
+        this.form.client_id = client?.id ?? '';
+    },
+
+    setDetectedSource(value) {
+        const source = String(value ?? '').trim();
+        if (!source) return;
+
+        const configured = Object.values(this.sources).find(name => String(name).toLowerCase() === source.toLowerCase());
+        this.form.source = configured || 'Others';
+        this.form.source_other = configured ? '' : source;
+    },
+
     autoDetectFields(item) {
-        const textToAnalyze = [
-            item.title || '',
-            item.files?.[0]?.name || '',
-            item.files?.[0]?.ocrText || '',
-        ].join(' ').toLowerCase();
+        const masterFile = currentMaster(item?.files ?? []);
+        const rawOcr = String(masterFile?.ocrText || '').trim();
+        const rawCombined = [rawOcr, item.title || '', masterFile?.name || ''].filter(Boolean).join('\n');
+        const textToAnalyze = rawCombined.toLowerCase();
 
         if (! textToAnalyze.trim()) {
             return;
+        }
+
+        // Auto-detect Document Title directly from OCR text if title is blank or still the raw filename
+        const defaultStem = String(masterFile?.name || '').replace(/\.[^.]+$/, '').trim().toLowerCase();
+        if (rawOcr && (! this.form.title || this.form.title.trim().toLowerCase() === defaultStem)) {
+            const knownTitles = [
+                ['CERTIFICATE OF REGISTRATION', 'Certificate of Registration'],
+                ['MEMORANDUM OF AGREEMENT', 'Memorandum of Agreement'],
+                ['GENERAL INFORMATION SHEET', 'General Information Sheet'],
+                ['ARTICLES OF INCORPORATION', 'Articles of Incorporation'],
+                ['CERTIFICATE OF INCORPORATION', 'Certificate of Incorporation'],
+                ["SECRETARY'S CERTIFICATE", "Secretary's Certificate"],
+                ['SECRETARY CERTIFICATE', "Secretary's Certificate"],
+                ['BOARD RESOLUTION', 'Board Resolution'],
+                ['MINUTES OF THE MEETING', 'Minutes of the Meeting'],
+                ['MINUTES OF MEETING', 'Minutes of Meeting'],
+                ['OFFICIAL RECEIPT', 'Official Receipt'],
+                ['SALES INVOICE', 'Sales Invoice'],
+                ['BILLING STATEMENT', 'Billing Statement'],
+                ['AUDITED FINANCIAL STATEMENTS', 'Audited Financial Statements'],
+                ['TAX CLEARANCE', 'Tax Clearance'],
+                ['AUTHORITY TO PRINT', 'Authority to Print'],
+                ["MAYOR'S PERMIT", "Mayor's Permit"],
+                ['BUSINESS PERMIT', 'Business Permit'],
+                ['TRANSFER CERTIFICATE OF TITLE', 'Transfer Certificate of Title'],
+                ['DEED OF ABSOLUTE SALE', 'Deed of Absolute Sale'],
+                ['CONTRACT OF LEASE', 'Contract of Lease'],
+                ['SERVICE AGREEMENT', 'Service Agreement'],
+            ];
+
+            const upperOcr = rawOcr.toUpperCase();
+            let baseTitle = '';
+            for (const [needle, label] of knownTitles) {
+                if (upperOcr.includes(needle)) {
+                    baseTitle = label;
+                    break;
+                }
+            }
+
+            let entity = '';
+            const suffix = '(?:INC\\.?|CORP\\.?|CORPORATION|LLC|LTD\\.?|CO\\.?|ENTERPRISES|HOLDINGS|TRADING)';
+            const namedMatch = rawOcr.match(new RegExp(`\\b(?:TAXPAYER\\s+)?NAME\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})`));
+            if (namedMatch) {
+                const cleaned = namedMatch[1].replace(/[ ]+/g, ' ').trim();
+                if (cleaned.length >= 4 && cleaned.length <= 80 && !/PHILIPPINES|REVENUE|INTERNAL/i.test(cleaned)) {
+                    entity = cleaned;
+                }
+            } else {
+                const lineRegex = new RegExp(`\\b([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})`);
+                for (const line of rawOcr.split(/\r?\n/)) {
+                    const lineMatch = line.match(lineRegex);
+                    if (lineMatch) {
+                        const cleaned = lineMatch[1]
+                            .replace(/[ ]+/g, ' ')
+                            .replace(/^.*\bNAME\s*[:\-]?\s*/i, '')
+                            .trim();
+                        if (cleaned.length >= 4 && cleaned.length <= 80 && !/PHILIPPINES|REVENUE|INTERNAL/i.test(cleaned)) {
+                            entity = cleaned;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (baseTitle) {
+                this.form.title = entity ? `${baseTitle} — ${entity}` : baseTitle;
+            }
+        }
+
+        // Auto-detect External Reference No. (OCN, SEC/Company Reg No., Cert/Res/Ref/Invoice/OR No., TIN)
+        if (! this.form.external_reference_number) {
+            const refPatterns = [
+                /\bOCN\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{5,24})\b/i,
+                /\b(?:Company|SEC)\s+Reg(?:istration)?\.?\s*No\.?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{4,28})\b/i,
+                /\b(?:Cert(?:ificate)?|Resolution|Permit|Document|Ref(?:erence)?|Invoice|O\.?R\.?|Receipt)\s*(?:No\.?|Number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,28})\b/i,
+                /\b(\d{3}-\d{3}-\d{3}(?:-\d{3,5})?)\b/,
+            ];
+
+            for (const pattern of refPatterns) {
+                const match = rawCombined.match(pattern);
+                if (match && match[1] && /\d/.test(match[1])) {
+                    this.form.external_reference_number = match[1].trim().replace(/[.,;:]+$/, '');
+                    break;
+                }
+            }
         }
 
         const hasWord = (word) => {
@@ -2236,10 +2531,6 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
                     (nameLower.includes('banking') && hasWord('bank')) ||
                     (nameLower.includes('legal') && (hasWord('contract') || hasWord('agreement')))) {
                     matchedClassId = String(classId);
-                    const indexes = this.indexesByClassification[classId] || [];
-                    if (indexes.length > 0) {
-                        matchedIndexId = String(indexes[0].id);
-                    }
                     break;
                 }
             }
@@ -2250,6 +2541,11 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
             if (matchedIndexId && ! this.form.record_index_id) {
                 this.form.record_index_id = matchedIndexId;
             }
+        }
+
+        if (! this.form.source) {
+            const issuer = rawOcr.match(/^[ \t]*(?:source|issued by|sender|from)[ \t]*:[ \t]*([^\r\n]{2,255})/im)?.[1];
+            this.setDetectedSource(issuer);
         }
 
         if (! this.form.source) {
@@ -2273,8 +2569,7 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
             }
 
             if (targetSourceName) {
-                const found = Object.entries(this.sources).find(([, name]) => String(name).toLowerCase() === targetSourceName.toLowerCase());
-                this.form.source = found ? found[1] : targetSourceName;
+                this.setDetectedSource(targetSourceName);
             }
         }
 

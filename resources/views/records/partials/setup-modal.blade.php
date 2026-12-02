@@ -12,7 +12,7 @@
 
     Visibility is owned by x-show alone; a Tailwind `hidden` class would fight it.
 --}}
-<div class="fixed inset-0 z-[60] bg-[rgba(15,23,42,.28)]"
+<div class="records-setup fixed inset-0 z-[60] bg-[rgba(15,23,42,.28)]"
      x-data="recordsSetup(@js($setupTabUrl), @js($setupInitialTab), @js($setupInitiallyOpen))"
      x-on:ordo:setup-open.window="openSetup($event.detail?.tab ?? null)"
      x-on:keydown.escape.window="if (open) close()"

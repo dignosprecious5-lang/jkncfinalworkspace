@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\RecordIndex;
 use App\Services\CompanyContext;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class FileRecordRequest extends FormRequest
@@ -20,6 +21,8 @@ class FileRecordRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'client_id' => ['nullable', 'string', 'max:36', 'regex:/^[1-9][0-9]*$/D',
+                Rule::exists('companies', 'id')->where('tenant_id', app(CompanyContext::class)->current()->tenant_id)],
             'record_classification_id' => ['required', 'string', 'max:26'],
             'record_index_id' => ['required', 'string', 'max:26'],
             'title' => ['required', 'string', 'max:255'],

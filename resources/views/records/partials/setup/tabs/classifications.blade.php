@@ -85,42 +85,38 @@
                                 </div>
                             @endif
 
-                            {{-- ADD CLASSIFICATION --}}
+                            {{-- MAIN vs SUB SELECTOR --}}
+                            <div class="mb-4 flex rounded-lg border border-gray-200 bg-gray-100 p-1">
+                                <button type="button"
+                                        x-on:click="setCreateKind('classification')"
+                                        x-bind:class="mode === 'classification' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
+                                        class="flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-all">
+                                    Main Classification
+                                </button>
+                                <button type="button"
+                                        x-on:click="setCreateKind('index')"
+                                        x-bind:class="mode === 'index' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'"
+                                        class="flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-all">
+                                    Sub-Classification (Index)
+                                </button>
+                            </div>
+
+                            {{-- ADD MAIN CLASSIFICATION --}}
                             <template x-if="mode === 'classification'">
                                 <div class="space-y-3">
-                                    <div>
-                                        <label class="block text-xs font-semibold text-gray-700 mb-1">
-                                            Quick Fill from Standard Scheme (Optional)
-                                        </label>
-                                        <select x-on:change="selectStandardScheme($event.target.value)"
-                                                class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
-                                            <option value="">-- Choose standard classification (or type manually below) --</option>
-                                            <option value="101">101 — Client Master File</option>
-                                            <option value="201">201 — Human Resources &amp; Personnel</option>
-                                            <option value="301">301 — Entity &amp; Ownership</option>
-                                            <option value="401">401 — BIR &amp; Tax</option>
-                                            <option value="601">601 — Regulatory &amp; Compliance</option>
-                                            <option value="701">701 — Finance</option>
-                                            <option value="801">801 — Banking</option>
-                                            <option value="901">901 — Legal</option>
-                                            <option value="1001">1001 — Operations</option>
-                                            <option value="1101">1101 — Real Property Records</option>
-                                            <option value="2001">2001 — Correspondence</option>
-                                        </select>
-                                    </div>
 
                                     <div class="grid grid-cols-2 gap-3">
                                         <div>
                                             <label class="block text-xs font-semibold text-gray-700 mb-1">Classification Code <span class="text-red-500">*</span></label>
                                             <input type="text" name="code" required x-model="newClassification.code"
-                                                   placeholder="e.g. 301"
-                                                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
+                                                   placeholder="e.g. 1001"
+                                                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-mono text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
                                         </div>
 
                                         <div>
                                             <label class="block text-xs font-semibold text-gray-700 mb-1">Classification Name <span class="text-red-500">*</span></label>
                                             <input type="text" name="name" required x-model="newClassification.name"
-                                                   placeholder="e.g. Entity &amp; Ownership"
+                                                   placeholder="e.g. Operations"
                                                    class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
                                         </div>
                                     </div>
@@ -134,34 +130,39 @@
                                 </div>
                             </template>
 
-                            {{-- ADD INDEX --}}
+                            {{-- ADD SUB-CLASSIFICATION (INDEX) --}}
                             <template x-if="mode === 'index'">
                                 <div class="space-y-3">
-                                    <div class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                                        <span class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Parent Classification</span>
-                                        <div class="text-xs font-semibold text-gray-800" x-text="parent + ' — ' + parentName(parent)"></div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">Main Classification <span class="text-red-500">*</span></label>
+                                        <select name="classification" required x-model="parent"
+                                                class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                                            <option value="">-- Select Main Classification --</option>
+                                            @foreach ($classifications as $cls)
+                                                <option value="{{ $cls->code }}">{{ $cls->code }} — {{ $cls->name }}</option>
+                                            @endforeach
+                                        </select>
                                     </div>
 
-                                    <div class="grid grid-cols-2 gap-3">
-                                        <div>
-                                            <label class="block text-xs font-semibold text-gray-700 mb-1">Index Code <span class="text-red-500">*</span></label>
-                                            <input type="text" name="code" required
-                                                   x-bind:placeholder="'e.g. ' + (parent ? parent + '-1' : '301-1')"
-                                                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
-                                        </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">Sub Code (Auto)</label>
+                                        <input type="hidden" name="auto_code" value="1" />
+                                        <input type="text" readonly x-bind:value="formattedSubCode" placeholder="Select a main classification"
+                                               class="w-full rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-xs font-mono font-bold text-blue-700 outline-none" />
+                                    </div>
 
-                                        <div>
-                                            <label class="block text-xs font-semibold text-gray-700 mb-1">Index Name <span class="text-red-500">*</span></label>
-                                            <input type="text" name="name" required
-                                                   placeholder="e.g. Incorporation Documents"
-                                                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
-                                        </div>
+
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">Sub Name <span class="text-red-500">*</span></label>
+                                        <input type="text" name="name" required x-model="newSubName"
+                                               placeholder="e.g. Operational Policies and SOP Records"
+                                               class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500" />
                                     </div>
 
                                     <div>
                                         <label class="block text-xs font-semibold text-gray-700 mb-1">Description</label>
-                                        <textarea name="description" rows="3"
-                                                  placeholder="What documents belong under this index..."
+                                        <textarea name="description" rows="3" x-model="newSubDescription"
+                                                  placeholder="What documents belong under this sub-classification..."
                                                   class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs text-gray-900 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"></textarea>
                                     </div>
                                 </div>
@@ -172,7 +173,8 @@
                             <button type="button" x-on:click="close()"
                                     class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-700 shadow-sm hover:bg-gray-50">Cancel</button>
                             <button type="submit"
-                                    class="rounded-lg bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1d4ed8]">Save</button>
+                                    x-bind:disabled="mode === 'index' && (! parent || ! formattedSubCode)"
+                                    class="rounded-lg bg-[#2563eb] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1d4ed8] disabled:cursor-not-allowed disabled:opacity-50">Save</button>
                         </div>
                     </form>
                 </template>

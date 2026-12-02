@@ -147,6 +147,7 @@ class RecordSetupController extends Controller
                 'code' => $classification->code,
                 'name' => $classification->name,
                 'text' => $classification->searchText(),
+                'nextIndexCode' => $classification->nextIndexCode($classification->indexes->pluck('code')),
             ])->values()->all(),
         ];
     }

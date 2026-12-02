@@ -12,37 +12,33 @@
      x-data="recordDrawer(@js($workspaceRecords ?? []), @js($pickerUrl ?? ''), @js($reReadUrl ?? ''), @js($fileStatusUrl ?? ''), @js($supportingFileUrl ?? ''), @js($newVersionUrl ?? ''))"
      x-show="open" x-cloak
      x-on:ordo:record-open.window="show($event.detail?.id)"
-     x-on:keydown.escape.window="if (showOcrSearch) { closeOcrSearch(); } else if (open) { close(); }"
-     x-on:keydown.ctrl.s.window.prevent="if (open) { pane = 'ocr'; openOcrSearch(); }"
-     x-on:keydown.ctrl.f.window.prevent="if (open) { pane = 'ocr'; openOcrSearch(); }"
+     x-on:ordo:records-updated.window="syncRecords($event.detail?.records ?? [])"
+     x-on:keydown.escape.window="if (!document.fullscreenElement) { if (showOcrSearch) { closeOcrSearch(); } else if (open) { close(); } }"
+     x-on:keydown.ctrl.shift.f.window="if (open) { $event.preventDefault(); pane = 'ocr'; openOcrSearch(); }"
      x-on:click.self="close()">
 
     <div class="absolute inset-2.5 overflow-hidden rounded-[14px] bg-white shadow-[0_24px_70px_rgba(15,23,42,.22)]"
          role="dialog" aria-modal="true" aria-labelledby="record-drawer-title"
          x-on:click.stop>
 
-        <div class="grid h-full min-h-0 grid-cols-[minmax(430px,45%)_minmax(520px,55%)] max-[980px]:grid-cols-1 max-[980px]:grid-rows-[minmax(280px,42vh)_1fr]">
+        <div class="records-document-workspace grid h-full min-h-0">
 
-            {{-- ============ LEFT: DOCUMENT PREVIEW ============
-                 Geometry measured off the reference stylesheet: the pane head is
-                 22/22/18, the work area pads 28, and the preview body holds 520px
-                 so a full page of a document is actually visible without the pane
-                 scrolling first. --}}
+            {{-- ============ LEFT: DOCUMENT PREVIEW ============ --}}
             <section class="flex min-h-0 min-w-0 flex-col border-r border-ordo-line bg-white max-[980px]:border-r-0 max-[980px]:border-b">
-                <div class="border-b border-gray-200 px-[22px] pb-[18px] pt-[22px] bg-white">
+                <div class="shrink-0 border-b border-gray-200 px-5 py-3.5 bg-white">
                     <h3 class="m-0 text-base font-bold text-gray-900">Document Preview</h3>
-                    <p class="mt-1 mb-0 text-xs text-gray-500">
+                    <p class="mt-0.5 mb-0 text-xs text-gray-500">
                         View the stored master file and extracted OCR text.
                     </p>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-auto bg-ordo-bg p-7">
-                    <div class="flex min-h-full flex-col rounded-[14px] border border-[#dfe5ed] bg-[#eef2f6] p-3.5 shadow-[0_2px_8px_rgba(15,23,42,.04)]">
-                        <div class="mb-3 flex h-[38px] items-center justify-between rounded-full border border-ordo-line bg-white px-3.5 text-[10px] text-[#697386]">
+                <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-ordo-bg p-3">
+                    <div class="flex min-h-0 flex-1 flex-col rounded-[14px] border border-[#dfe5ed] bg-[#eef2f6] p-2.5 shadow-[0_2px_8px_rgba(15,23,42,.04)]">
+                        <div class="mb-2 flex h-[36px] shrink-0 items-center justify-between rounded-full border border-ordo-line bg-white px-3.5 text-[10px] text-[#697386]">
                             <strong class="text-[10px] font-semibold text-[#667085]">Document Holder</strong>
                             <div class="flex items-center gap-1.5">
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'preview' && 'active'"
-                                        x-on:click="pane = 'preview'">Preview</button>
+                                        x-on:click="pane = 'preview'; closeOcrSearch()">Preview</button>
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'ocr' && 'active'"
                                         x-on:click="pane = 'ocr'">OCR Text</button>
                                 {{-- Re-queues this one file and follows it to a
@@ -60,34 +56,21 @@
                         {{-- The document itself. No top margin: the holder head above already carries
                              the reference's 12px, and the reference gives
                              .doc-preview margin:0. --}}
+                        @include('records.partials.preview-file-selector')
+
                         <div class="min-h-0 flex-1 overflow-hidden rounded-lg border border-[#d9dee7] bg-white shadow-[0_2px_6px_rgba(15,23,42,.05)]">
-                            <div class="grid h-full min-h-[520px] place-items-center" x-show="pane === 'preview'">
-                                <template x-if="master && master.renderedUrl">
-                                    {{-- Word and Excel documents, shown as a page ORDO generates
-                                         from the file's own XML. The frame is sandboxed as
-                                         well as the response being: two layers, because this
-                                         is the only HTML ORDO serves, and it comes out of a
-                                         file the reader uploaded. --}}
-                                    <iframe x-bind:src="master.renderedUrl" sandbox=""
+                            <div class="flex h-full w-full items-center justify-center bg-[#f8fafc]" x-show="pane === 'preview'">
+                                <template x-if="previewFile() && previewFile().renderedUrl">
+                                    <iframe x-bind:src="previewFile().renderedUrl" sandbox=""
                                             title="Document preview"
-                                            class="h-full min-h-[520px] w-full bg-white"></iframe>
-                                </template><template x-if="master && master.isText">
-                                    {{-- Plain text and CSV are the one document family a browser
-                                         shows on its own, so a .txt finally previews instead of
-                                         asking to be downloaded. Served as text/plain and
-                                         sandboxed, so it is read, never run. --}}
-                                    <iframe x-bind:src="master.previewUrl"
+                                            class="h-full w-full bg-white"></iframe>
+                                </template><template x-if="previewFile() && previewFile().isText">
+                                    <iframe x-bind:src="previewFile().previewUrl"
                                             title="Document preview"
-                                            class="h-full min-h-[520px] w-full bg-white"></iframe>
-                                </template><template x-if="master && master.isImage">
-                                    <img x-bind:src="master.previewUrl" x-bind:alt="master.name"
-                                         class="max-h-full w-full object-contain" />
+                                            class="h-full w-full bg-white"></iframe>
                                 </template>
-                                <template x-if="master && master.isPdf">
-                                    <iframe x-bind:src="master.previewUrl + '#toolbar=1&navpanes=0&view=FitH'"
-                                            title="Document preview" class="h-full min-h-[520px] w-full"></iframe>
-                                </template>
-                                <template x-if="master && ! master.renderedUrl && ! master.isImage && ! master.isPdf && ! master.isText">
+                                @include('records.partials.pdf-preview', ['viewerFile' => 'previewFile()', 'viewerActive' => "open && pane === 'preview'"])
+                                <template x-if="previewFile() && ! previewFile().renderedUrl && ! previewFile().isImage && ! previewFile().isPdf && ! previewFile().isText">
                                     {{-- A file the browser cannot render still has to be
                                          described, not just refused. The stored document
                                          is untouched and openable; this card exists so
@@ -99,20 +82,20 @@
 
                                         <dl class="mt-3.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-left">
                                             <dt class="text-[9px] uppercase tracking-[0.04em] text-ordo-faint">Type</dt>
-                                            <dd class="m-0 break-all text-[10px] text-[#475467]" x-text="(master.extension || '—') + ' · ' + (master.mimeType || 'unknown')"></dd>
+                                            <dd class="m-0 break-all text-[10px] text-[#475467]" x-text="(previewFile().extension || '—') + ' · ' + (previewFile().mimeType || 'unknown')"></dd>
                                             <dt class="text-[9px] uppercase tracking-[0.04em] text-ordo-faint">Size</dt>
-                                            <dd class="m-0 text-[10px] text-[#475467]" x-text="humanSize(master.sizeBytes)"></dd>
+                                            <dd class="m-0 text-[10px] text-[#475467]" x-text="humanSize(previewFile().sizeBytes)"></dd>
                                             <dt class="text-[9px] uppercase tracking-[0.04em] text-ordo-faint">File</dt>
-                                            <dd class="m-0 break-all text-[10px] text-[#475467]" x-text="master.name"></dd>
+                                            <dd class="m-0 break-all text-[10px] text-[#475467]" x-text="previewFile().name"></dd>
                                         </dl>
 
-                                        <a x-bind:href="master.downloadUrl"
+                                        <a x-bind:href="previewFile().downloadUrl"
                                            class="mt-3.5 inline-flex items-center justify-center gap-2 rounded-lg border border-ordo-line bg-white px-3 py-2 text-[11px] text-[#374151] transition-colors hover:bg-[#f9fafb]">
                                             Download Original
                                         </a>
                                     </div>
                                 </template>
-                                <template x-if="! master">
+                                <template x-if="! previewFile()">
                                     <span class="text-[11px] text-ordo-faint">Preview</span>
                                 </template>
                             </div>
@@ -121,31 +104,29 @@
                                  record of what the document said; the reference mock
                                  lets a reader overwrite it in place, which would let
                                  the evidence be edited without trace. --}}
-                            <div class="flex h-full min-h-[520px] flex-col overflow-hidden p-3.5" x-show="pane === 'ocr'" x-cloak>
+                            <div class="flex h-full min-h-0 flex-col overflow-hidden p-3" x-show="pane === 'ocr'" x-cloak>
                                 <template x-if="master && master.ocrText">
-                                    <div class="flex h-full min-h-[480px] flex-col">
-                                        <div class="mb-3 flex items-center gap-2 border-b border-ordo-line pb-2.5" x-show="showOcrSearch" x-cloak>
+                                    <div class="flex h-full min-h-0 flex-col">
+                                        <div class="mb-2.5 flex shrink-0 items-center gap-2 border-b border-ordo-line pb-2" x-show="showOcrSearch" x-cloak>
                                             <div class="relative flex-1">
                                                 <span class="absolute left-2.5 top-2 text-[12px] text-ordo-muted">⌕</span>
                                                 <input type="search" x-model="ocrSearchQuery" x-ref="recordOcrSearchInput"
-                                                       placeholder="Search text in document..."
-                                                       class="w-full rounded-lg border border-ordo-line bg-white py-1.5 pl-8 pr-3 text-[11px] outline-none focus:border-ordo-blue" />
+                                                       x-on:input.debounce.120ms="scrollToFirstOcrMatch()"
+                                                       placeholder="Search text in document... (Ctrl+Shift+F)"
+                                                       class="w-full rounded-lg border border-ordo-line bg-white py-1.5 pl-8 pr-3 text-[12px] outline-none focus:border-ordo-blue" />
                                             </div>
                                             <template x-if="ocrSearchQuery && ocrSearchQuery.trim()">
-                                                <span class="shrink-0 text-[10px] text-ordo-muted"
-                                                      x-text="ocrMatchCount + (ocrMatchCount === 1 ? ' match' : ' matches')"></span>
+                                                <span class="shrink-0 rounded-md bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-900"
+                                                      x-text="ocrMatchCount() + (ocrMatchCount() === 1 ? ' match' : ' matches')"></span>
                                             </template>
                                             <template x-if="ocrSearchQuery">
                                                 <button type="button" x-on:click="ocrSearchQuery = ''"
-                                                        class="px-1.5 py-1 text-[10px] text-ordo-muted hover:text-ordo-ink">Clear</button>
+                                                        class="rounded px-2 py-1 text-[11px] font-medium text-ordo-muted hover:bg-gray-100 hover:text-ordo-ink">Clear</button>
                                             </template>
-                                            <button type="button" x-on:click="closeOcrSearch()"
-                                                    class="px-1.5 py-1 text-[13px] leading-none text-ordo-muted hover:text-ordo-ink"
-                                                    title="Close search (Esc)">&times;</button>
                                         </div>
-                                        <div class="min-h-[480px] flex-1 overflow-auto rounded-lg border border-gray-200 bg-[#f8fafc] p-4">
-                                            <pre class="whitespace-pre-wrap font-mono text-[12px] leading-[1.6] text-gray-800"
-                                                 x-html="highlightedOcrText || escapeHtml(master?.ocrText || '')"></pre>
+                                        <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-gray-200 bg-[#f8fafc] p-4" x-ref="recordOcrBody">
+                                            <pre class="whitespace-pre-wrap font-mono text-[12px] leading-[1.65] text-gray-800"
+                                                 x-html="highlightedOcrText()"></pre>
                                         </div>
                                     </div>
                                 </template>
@@ -187,15 +168,15 @@
 
                         <div class="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ordo-line bg-white px-3 py-2.5">
                             <div class="min-w-0">
-                                <div class="truncate text-[10px] font-semibold" x-text="master ? master.name : 'Master file'"></div>
-                                <div class="mt-0.5 text-[9px] text-[#98a2b3]" x-text="masterMeta()"></div>
+                                <div class="truncate text-[10px] font-semibold" x-text="documentHolderFile() ? documentHolderFile().name : 'Master file'"></div>
+                                <div class="mt-0.5 text-[9px] text-[#98a2b3]" x-text="masterMeta(documentHolderFile())"></div>
                             </div>
-                            <a x-show="master && (master.renderedUrl || master.renderMode !== 'download')"
-                               x-bind:href="master ? (master.renderedUrl || master.previewUrl) : '#'" target="_blank" rel="noopener"
+                            <a x-show="documentHolderFile() && (documentHolderFile().renderedUrl || documentHolderFile().renderMode !== 'download')"
+                               x-bind:href="documentHolderFile() ? (documentHolderFile().renderedUrl || documentHolderFile().previewUrl) : '#'" target="_blank" rel="noopener"
                                class="shrink-0 rounded-lg border border-ordo-line bg-white px-3 py-2 text-[12px] text-[#374151] transition-colors hover:bg-[#f9fafb]">
                                 Open File
                             </a>
-                            <a x-show="master" x-bind:href="master ? master.downloadUrl : '#'"
+                            <a x-show="documentHolderFile()" x-bind:href="documentHolderFile() ? documentHolderFile().downloadUrl : '#'"
                                class="shrink-0 rounded-lg border border-ordo-line bg-white px-3 py-2 text-[12px] text-[#374151] transition-colors hover:bg-[#f9fafb]">
                                 Download
                             </a>

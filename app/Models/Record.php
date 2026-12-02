@@ -16,6 +16,7 @@ class Record extends Model
     protected $fillable = [
         'tenant_id',
         'company_id',
+        'client_id',
         'record_classification_id',
         'record_index_id',
         'record_intake_item_id',
@@ -77,6 +78,11 @@ class Record extends Model
     public function setFiledByAttribute($value): void
     {
         $this->attributes['filed_by'] = $value instanceof Model ? $value->getKey() : $value;
+    }
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Company::class, 'client_id');
     }
 
     public function classification(): BelongsTo

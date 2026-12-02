@@ -18,8 +18,11 @@ use App\Policies\RecordClassificationPolicy;
 use App\Policies\RecordIntakeItemPolicy;
 use App\Policies\RecordPolicy;
 use App\Services\CompanyContext;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -57,6 +60,14 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manageScheme', fn (?object $user) => $user !== null && app(RecordClassificationPolicy::class)->create($user));
 
         Blade::directive('fileSize', fn (string $expression): string => "<?php echo \\App\\Support\\FileSize::humanize({$expression}); ?>");
+
+        RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(
+            (int) config('ordo.rate_limits.exports', 30)
+        )->by($request->user()?->id ?: $request->ip()));
+
+        RateLimiter::for('picker', fn (Request $request) => Limit::perMinute(
+            (int) config('ordo.rate_limits.picker', 60)
+        )->by($request->user()?->id ?: $request->ip()));
 
         if (app()->environment('production')) {
             URL::forceScheme('https');

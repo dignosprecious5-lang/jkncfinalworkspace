@@ -9,6 +9,8 @@ use App\Http\Requests\FileRecordRequest;
 use App\Models\RecordFile;
 use App\Models\RecordIntakeItem;
 use App\Services\CompanyContext;
+use App\Services\Records\DocumentIntelligenceService;
+use App\Services\Records\ModuleRecordsDirectoryService;
 use App\Services\Records\RecordFileStreamer;
 use App\Services\Records\RecordFilingService;
 use App\Services\Records\RecordIntakeService;
@@ -16,6 +18,7 @@ use App\Services\Records\RecordLookups;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 use LogicException;
@@ -27,12 +30,15 @@ class ClassifyController extends Controller
         private readonly RecordFilingService $filing,
         private readonly RecordLookups $lookups,
         private readonly RecordFileStreamer $streamer,
+        private readonly DocumentIntelligenceService $intelligence,
+        private readonly ModuleRecordsDirectoryService $companyDirectory,
     ) {}
 
     public function index(Request $request, CompanyContext $context): View
     {
         $search = trim((string) $request->query('q', ''));
         $type = (string) $request->query('type', '');
+        $clients = $this->companyDirectory->clients();
 
         return view('records.unclassified', [
             'title' => 'Unclassified Records',
@@ -59,7 +65,8 @@ class ClassifyController extends Controller
             'classifications' => $this->lookups->classifications(),
             'indexesByClassification' => $this->lookups->indexesByClassification(),
             'sources' => $this->lookups->documentSources(),
-            'drawerItems' => $this->drawerItems($context),
+            'clients' => $clients,
+            'drawerItems' => $this->drawerItems($context, $clients),
             'search' => $search,
             'type' => $type,
         ]);
@@ -156,7 +163,7 @@ class ClassifyController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    private function drawerItems(CompanyContext $context): array
+    private function drawerItems(CompanyContext $context, Collection $clients): array
     {
         return $this->openItems($context)
             ->with(['files' => fn ($query) => $query->currentMasterFirst()])
@@ -174,6 +181,7 @@ class ClassifyController extends Controller
                 'statusLabel' => $item->status->label(),
                 'suggestedClassificationId' => (string) ($item->suggested_classification_id ?? ''),
                 'suggestedIndexId' => (string) ($item->suggested_index_id ?? ''),
+                'detectedClient' => $this->intelligence->detectClient($item->files->first()?->ocr_text, $clients),
                 'files' => $item->files->map(fn ($file): array => [
                     'id' => (string) $file->id,
                     'name' => $file->original_name,
@@ -236,6 +244,7 @@ class ClassifyController extends Controller
     private function attributes(FileRecordRequest|BulkFileRecordsRequest $request): array
     {
         return [
+            'client_id' => $request instanceof FileRecordRequest ? $request->validated('client_id') : null,
             'record_classification_id' => $request->input('record_classification_id'),
             'record_index_id' => $request->input('record_index_id'),
             'title' => $request->input('title'),
