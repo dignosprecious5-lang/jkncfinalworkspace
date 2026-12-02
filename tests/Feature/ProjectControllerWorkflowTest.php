@@ -101,6 +101,9 @@ class ProjectControllerWorkflowTest extends TestCase
 
         $this->actingAs($admin)->get(route('project.index'))->assertOk();
         $this->actingAs($admin)->get(route('project.show', $project))->assertOk();
+        foreach (['work-order', 'sow', 'review', 'ntp', 'execution', 'report', 'coc', 'attachments', 'history'] as $tab) {
+            $this->actingAs($admin)->get(route('project.show', ['project' => $project->id, 'tab' => $tab]))->assertOk();
+        }
     }
 
     public function test_incomplete_start_blocks_deal_linked_project_handoff(): void

@@ -1,6 +1,6 @@
 @php
     $deal = $project->deal;
-    $proposal = $deal?->proposals()?->latest()->first();
+    $proposal = $deal?->proposal;
     $startRecord = $project->starts()->latest()->first();
     $startAttachments = (array) ($startRecord?->attachments ?? []);
     $userDisplayName = auth()->user()?->name ?? 'John Kelly Alcalde';
@@ -59,7 +59,7 @@
     // 7. Work Order Module
     $addEvt("AUDIT-{$projNum}-WO-DOC", now()->subDays(3)->format('Y-m-d H:i:s'), 'Operations Intake', 'Work Order', 'Document', 'Project Work Order ' . $woCode . ' generated', 'Work order terms and staffing assignments formalized', '', 'DOC-WO-' . $projNum, 'Draft');
     $addEvt("AUDIT-{$projNum}-START-ACT", now()->subDays(3)->subHours(1)->format('Y-m-d H:i:s'), 'Operations Lead', 'Work Order', 'User Action', 'Project START form and Service Memo authorized', 'Service Memo Ref: ' . ($startAttachments['service_memo_ref'] ?? ('SM-' . $projCode)), 'Lead Consultant', 'SM-' . $projCode, 'Authorized');
-    $addEvt("AUDIT-{$projNum}-DEAL-ACT", now()->subDays(3)->subHours(2)->format('Y-m-d H:i:s'), $deal?->assignedEmployee?->name ?? 'Sales / BD', 'Work Order', 'User Action', 'Originating deal ' . ($deal?->deal_code ?? 'DEAL-ORIG') . ' converted to Project', 'Engagement type: ' . ($project->engagement_type ?: 'Project'), 'Operations Team', $deal?->deal_code ?? 'DEAL-ORIG', 'Completed');
+    $addEvt("AUDIT-{$projNum}-DEAL-ACT", now()->subDays(3)->subHours(2)->format('Y-m-d H:i:s'), $deal?->assigned_consultant ?: 'Sales / BD', 'Work Order', 'User Action', 'Originating deal ' . ($deal?->deal_code ?? 'DEAL-ORIG') . ' converted to Project', 'Engagement type: ' . ($project->engagement_type ?: 'Project'), 'Operations Team', $deal?->deal_code ?? 'DEAL-ORIG', 'Completed');
 
     // 8. Attachment Module
     $addEvt("AUDIT-{$projNum}-ATT-SYNC", now()->subHours(2)->format('Y-m-d H:i:s'), $userDisplayName, 'Attachment', 'User Action', 'Document attachment register synchronized', 'Generated files and uploaded records reconciled', '', 'REG-SYNC-' . $projNum, 'Synchronized');
