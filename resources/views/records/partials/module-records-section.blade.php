@@ -31,15 +31,15 @@
             if (!rec) return;
             this.activeRecord = rec;
             this.activeFileIndex = 0;
-            this.detailsOpen = false;
             this.previewOpen = true;
+            this.detailsOpen = true;
         },
         openDetails(id) {
             const rec = this.recordsMap[id];
             if (!rec) return;
             this.activeRecord = rec;
             this.activeFileIndex = 0;
-            this.previewOpen = false;
+            this.previewOpen = true;
             this.detailsOpen = true;
         },
         closeModals() {
@@ -269,235 +269,222 @@
         @endif
     </div>
 
-    {{-- INLINE DOCUMENT PREVIEW MODAL (Stays in current module — zero redirect to /records) --}}
+    {{-- SPLIT-SCREEN DOCUMENT PREVIEW + RECORD DETAILS WORKSPACE (Stays in current module — zero redirect to /records) --}}
     <div
-        x-show="previewOpen && activeRecord"
+        x-show="(previewOpen || detailsOpen) && activeRecord"
         x-cloak
-        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+        class="fixed inset-0 z-50 bg-slate-900/45 p-2.5 sm:p-4"
         @click.self="closeModals()"
         role="dialog"
         aria-modal="true"
-        aria-label="Document Preview"
+        aria-label="Document Preview and Record Details"
     >
-        <div class="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 px-5 py-3.5">
-                <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                        <span class="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700" x-text="activeRecord?.recordNumber"></span>
-                        <h3 class="truncate text-base font-semibold text-gray-900" x-text="activeRecord?.title"></h3>
+        <div class="mx-auto grid h-full w-full max-w-[1440px] min-h-0 grid-cols-1 overflow-hidden rounded-[14px] bg-white shadow-2xl lg:grid-cols-[minmax(0,1.4fr)_minmax(340px,460px)]"
+             @click.stop>
+
+            {{-- LEFT PANE: FULL PAGE DOCUMENT PREVIEW --}}
+            <section class="flex min-h-[320px] min-w-0 flex-col bg-[#eef2f6] lg:min-h-0">
+                <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-gray-200 bg-white px-5 py-3.5">
+                    <div class="min-w-0">
+                        <h3 class="m-0 text-sm font-bold text-gray-900">Document Preview</h3>
+                        <p class="mt-0.5 mb-0 truncate text-xs text-gray-500" x-text="currentFile()?.name || 'No stored document attached'"></p>
                     </div>
-                    <p class="mt-0.5 truncate text-xs text-gray-500" x-text="currentFile()?.name || ''"></p>
+                    <div class="flex shrink-0 items-center gap-2">
+                        <a
+                            x-show="currentFile()?.previewUrl && currentFile()?.renderMode !== 'download'"
+                            :href="currentFile()?.previewUrl"
+                            target="_blank"
+                            rel="noopener"
+                            class="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                        >
+                            Open File
+                        </a>
+                        <a
+                            x-show="currentFile()?.downloadUrl"
+                            :href="currentFile()?.downloadUrl"
+                            class="inline-flex h-8 items-center rounded-lg bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-700"
+                        >
+                            Download
+                        </a>
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-2">
-                    <button
-                        type="button"
-                        @click="previewOpen = false; detailsOpen = true;"
-                        class="inline-flex h-8 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                    >
-                        Record Details
-                    </button>
-                    <a
-                        x-show="currentFile()?.downloadUrl"
-                        :href="currentFile()?.downloadUrl"
-                        class="inline-flex h-8 items-center rounded-lg bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-700"
-                    >
-                        Download
-                    </a>
+                <template x-if="activeRecord && activeRecord.files && activeRecord.files.length > 1">
+                    <div class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-gray-200 bg-gray-50 px-5 py-2">
+                        <label class="flex w-full min-w-0 items-center gap-2 text-xs font-medium text-gray-600">
+                            Preview file
+                            <select x-model.number="activeFileIndex" aria-label="Preview file"
+                                    class="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2 py-1 text-gray-800">
+                                <template x-for="(file, index) in activeRecord.files" :key="file.id">
+                                    <option :value="index" x-text="file.name"></option>
+                                </template>
+                            </select>
+                        </label>
+                    </div>
+                </template>
+
+                <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-100">
+                    @include('records.partials.pdf-preview', ['viewerFile' => 'currentFile()', 'viewerActive' => '(previewOpen || detailsOpen)'])
+
+                    <template x-if="currentFile() && currentFile().renderMode === 'text'">
+                        <iframe
+                            :src="currentFile().previewUrl"
+                            class="mx-auto h-full w-full max-w-[860px] bg-white p-4"
+                            title="Text Document Preview"
+                        ></iframe>
+                    </template>
+
+                    <template x-if="currentFile() && !['pdf', 'image', 'text'].includes(currentFile().renderMode)">
+                        <div class="m-auto max-w-md rounded-xl border border-gray-200 bg-white p-6 text-center shadow-sm">
+                            <p class="text-sm font-semibold text-gray-900" x-text="currentFile().name"></p>
+                            <p class="mt-1 text-xs text-gray-500">
+                                <span x-text="currentFile().extension"></span> &middot;
+                                <span x-text="currentFile().sizeFormatted"></span> &middot;
+                                <span x-text="currentFile().mimeType"></span>
+                            </p>
+                            <a
+                                :href="currentFile().downloadUrl"
+                                class="mt-4 inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+                            >
+                                Open / Download Original
+                            </a>
+                        </div>
+                    </template>
+
+                    <template x-if="!currentFile()">
+                        <div class="m-auto max-w-sm rounded-xl border border-gray-200 bg-white p-6 text-center shadow-sm">
+                            <p class="text-sm font-semibold text-gray-900">No Previewable Document</p>
+                            <p class="mt-1 text-xs text-gray-500">This record has no stored file available for preview.</p>
+                        </div>
+                    </template>
+                </div>
+            </section>
+
+            {{-- RIGHT PANE: RECORD DETAILS & STORED FILES --}}
+            <section class="flex min-h-0 min-w-0 flex-col border-t border-gray-200 bg-white lg:border-t-0 lg:border-l">
+                <div class="flex shrink-0 items-start justify-between border-b border-gray-200 px-6 py-4">
+                    <div class="min-w-0 pr-3">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700" x-text="activeRecord?.recordNumber"></span>
+                            <span class="rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700" x-text="activeRecord?.statusLabel"></span>
+                        </div>
+                        <h3 class="mt-2 text-base font-semibold text-gray-900" x-text="activeRecord?.title"></h3>
+                    </div>
                     <button
                         type="button"
                         @click="closeModals()"
-                        class="ml-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                        aria-label="Close preview"
+                        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                        aria-label="Close workspace"
                     >
                         &times;
                     </button>
                 </div>
-            </div>
 
-            <template x-if="activeRecord && activeRecord.files && activeRecord.files.length > 1">
-                <div class="flex flex-wrap items-center gap-1.5 border-b border-gray-200 bg-gray-50 px-5 py-2">
-                    <label class="flex w-full min-w-0 items-center gap-2 text-xs font-medium text-gray-600">
-                        Preview file
-                        <select x-model.number="activeFileIndex" aria-label="Preview file"
-                                class="min-w-0 rounded-md border border-gray-300 bg-white px-2 py-1">
-                            <template x-for="(file, index) in activeRecord.files" :key="file.id">
-                                <option :value="index" x-text="file.name"></option>
-                            </template>
-                        </select>
-                    </label>
-                </div>
-            </template>
-
-            <div class="min-h-0 flex-1 overflow-auto bg-slate-100">
-                @include('records.partials.pdf-preview', ['viewerFile' => 'currentFile()', 'viewerActive' => 'previewOpen'])
-
-                <template x-if="currentFile() && currentFile().renderMode === 'text'">
-                    <iframe
-                        :src="currentFile().previewUrl"
-                        class="mx-auto h-full w-full max-w-[860px] rounded-lg border border-gray-300 bg-white p-4 shadow"
-                        title="Text Document Preview"
-                    ></iframe>
-                </template>
-
-                <template x-if="currentFile() && !['pdf', 'image', 'text'].includes(currentFile().renderMode)">
-                    <div class="mx-auto mt-16 max-w-md rounded-xl border border-gray-200 bg-white p-6 text-center shadow-sm">
-                        <p class="text-sm font-semibold text-gray-900" x-text="currentFile().name"></p>
-                        <p class="mt-1 text-xs text-gray-500">
-                            <span x-text="currentFile().extension"></span> &middot;
-                            <span x-text="currentFile().sizeFormatted"></span> &middot;
-                            <span x-text="currentFile().mimeType"></span>
-                        </p>
-                        <a
-                            :href="currentFile().downloadUrl"
-                            class="mt-4 inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
-                        >
-                            Open / Download Original
-                        </a>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
-
-    {{-- INLINE RECORD DETAILS DRAWER / MODAL (Stays in current module — zero redirect to /records) --}}
-    <div
-        x-show="detailsOpen && activeRecord"
-        x-cloak
-        class="fixed inset-0 z-50 flex justify-end bg-slate-900/40"
-        @click.self="closeModals()"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Record Details"
-    >
-        <div class="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
-            <div class="flex items-start justify-between border-b border-gray-200 px-6 py-4">
-                <div class="min-w-0 pr-3">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-xs font-semibold text-blue-700" x-text="activeRecord?.recordNumber"></span>
-                        <span class="rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700" x-text="activeRecord?.statusLabel"></span>
-                    </div>
-                    <h3 class="mt-2 text-lg font-semibold text-gray-900" x-text="activeRecord?.title"></h3>
-                </div>
-                <button
-                    type="button"
-                    @click="closeModals()"
-                    class="inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                    aria-label="Close details"
-                >
-                    &times;
-                </button>
-            </div>
-
-            <div class="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-                <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 text-sm">
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Record ID</dt>
-                        <dd class="mt-1 font-mono font-semibold text-gray-900" x-text="activeRecord?.recordNumber"></dd>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Company</dt>
-                        <dd class="mt-1 font-medium text-gray-900" x-text="activeRecord?.companyName"></dd>
-                    </div>
-                    <template x-if="activeRecord && activeRecord.transmittalRefs && activeRecord.transmittalRefs.length > 0">
-                        <div class="sm:col-span-2">
-                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Associated Transmittal(s)</dt>
-                            <dd class="mt-1 flex flex-wrap gap-1.5">
-                                <template x-for="trn in activeRecord.transmittalRefs" :key="trn.ref">
-                                    <span class="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-medium text-indigo-700" x-text="trn.label"></span>
-                                </template>
-                            </dd>
+                <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-5">
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4 text-sm">
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Record ID</dt>
+                            <dd class="mt-1 font-mono font-semibold text-gray-900" x-text="activeRecord?.recordNumber"></dd>
                         </div>
-                    </template>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Classification</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.classificationLabel"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Index</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.indexLabel"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Document Date</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.documentDate"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Source</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.source"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">External Reference</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.externalReference"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Storage Size</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.storageFormatted"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Classified By</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.filedBy"></dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Filed At</dt>
-                        <dd class="mt-1 text-gray-800" x-text="activeRecord?.filedAt"></dd>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Notes</dt>
-                        <dd class="mt-1 whitespace-pre-line text-gray-700" x-text="activeRecord?.notes"></dd>
-                    </div>
-                </dl>
-
-                <div class="border-t border-gray-200 pt-4">
-                    <h4 class="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-3">Stored Files</h4>
-                    <div class="space-y-2">
-                        <template x-for="(file, fIdx) in (activeRecord?.files || [])" :key="file.id">
-                            <div class="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3.5 py-2.5">
-                                <div class="min-w-0">
-                                    <div class="truncate text-sm font-medium text-gray-900" x-text="file.name"></div>
-                                    <div class="text-xs text-gray-500">
-                                        <span x-text="file.role"></span> &middot;
-                                        <span x-text="file.extension"></span> &middot;
-                                        <span x-text="file.sizeFormatted"></span>
-                                    </div>
-                                </div>
-                                <div class="flex shrink-0 items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        @click="activeFileIndex = fIdx; detailsOpen = false; previewOpen = true;"
-                                        class="rounded-full border border-gray-200 bg-white px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"
-                                    >
-                                        Preview
-                                    </button>
-                                    <a
-                                        :href="file.downloadUrl"
-                                        class="rounded-full bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700"
-                                    >
-                                        Download
-                                    </a>
-                                </div>
+                        <div class="sm:col-span-2">
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Company</dt>
+                            <dd class="mt-1 font-medium text-gray-900" x-text="activeRecord?.companyName"></dd>
+                        </div>
+                        <template x-if="activeRecord && activeRecord.transmittalRefs && activeRecord.transmittalRefs.length > 0">
+                            <div class="sm:col-span-2">
+                                <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Associated Transmittal(s)</dt>
+                                <dd class="mt-1 flex flex-wrap gap-1.5">
+                                    <template x-for="trn in activeRecord.transmittalRefs" :key="trn.ref">
+                                        <span class="inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-medium text-indigo-700" x-text="trn.label"></span>
+                                    </template>
+                                </dd>
                             </div>
                         </template>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Classification</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.classificationLabel"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Index</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.indexLabel"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Document Date</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.documentDate"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Source</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.source"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">External Reference</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.externalReference"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Storage Size</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.storageFormatted"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Classified By</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.filedBy"></dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Filed At</dt>
+                            <dd class="mt-1 text-gray-800" x-text="activeRecord?.filedAt"></dd>
+                        </div>
+                        <div class="sm:col-span-2">
+                            <dt class="text-xs font-medium uppercase tracking-wide text-gray-400">Notes</dt>
+                            <dd class="mt-1 whitespace-pre-line text-gray-700" x-text="activeRecord?.notes"></dd>
+                        </div>
+                    </dl>
+
+                    <div class="border-t border-gray-200 pt-4">
+                        <h4 class="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">Stored Files</h4>
+                        <div class="space-y-2">
+                            <template x-for="(file, fIdx) in (activeRecord?.files || [])" :key="file.id">
+                                <div
+                                    class="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 transition-colors"
+                                    :class="activeFileIndex === fIdx ? 'border-blue-300 bg-blue-50/50' : 'border-gray-200 bg-gray-50'"
+                                >
+                                    <div class="min-w-0">
+                                        <div class="truncate text-sm font-medium text-gray-900" x-text="file.name"></div>
+                                        <div class="text-xs text-gray-500">
+                                            <span x-text="file.role"></span> &middot;
+                                            <span x-text="file.extension"></span> &middot;
+                                            <span x-text="file.sizeFormatted"></span>
+                                        </div>
+                                    </div>
+                                    <div class="flex shrink-0 items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            @click="activeFileIndex = fIdx;"
+                                            class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
+                                            :class="activeFileIndex === fIdx ? 'border-blue-200 bg-blue-100 text-blue-700' : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100'"
+                                            x-text="activeFileIndex === fIdx ? 'Viewing' : 'Preview'"
+                                        ></button>
+                                        <a
+                                            :href="file.downloadUrl"
+                                            class="rounded-full bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700"
+                                        >
+                                            Download
+                                        </a>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="flex items-center justify-end gap-2 border-t border-gray-200 px-6 py-3.5 bg-gray-50">
-                <button
-                    type="button"
-                    x-show="activeRecord?.masterPreviewUrl"
-                    @click="detailsOpen = false; previewOpen = true;"
-                    class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100"
-                >
-                    Preview Document
-                </button>
-                <button
-                    type="button"
-                    @click="closeModals()"
-                    class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                >
-                    Close
-                </button>
-            </div>
+                <div class="flex shrink-0 items-center justify-end gap-2 border-t border-gray-200 bg-gray-50 px-6 py-3.5">
+                    <button
+                        type="button"
+                        @click="closeModals()"
+                        class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                    >
+                        Close
+                    </button>
+                </div>
+            </section>
         </div>
     </div>
 </div>
