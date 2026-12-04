@@ -23,14 +23,16 @@
 
         <div class="px-4 py-4">
 
-            <form method="GET" action="{{ route('records.logs') }}"
+            <form x-data="{ submit() { this.$el.submit(); } }" method="GET" action="{{ route('records.logs') }}"
                   class="flex flex-wrap items-center gap-2 rounded-lg border border-ordo-line bg-[#fbfcfe] px-4 py-3">
                 <input type="search" name="q" value="{{ $filters['q'] }}"
+                       x-on:input.debounce.350ms="submit()"
                        placeholder="Search action or description..."
                        aria-label="Search the audit trail"
                        class="min-w-[220px] flex-1 rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
 
                 <select name="action" aria-label="Filter by action type"
+                        x-on:change="submit()"
                         class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
                     <option value="">All action types</option>
                     @foreach ($actions as $action)
@@ -39,10 +41,9 @@
                 </select>
 
                 <input type="date" name="date" value="{{ $filters['date'] ?: ($filters['from'] ?: '') }}" title="Date"
+                       x-on:change="submit()"
                        aria-label="Date"
                        class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
-
-                <button type="submit" class="rounded-lg bg-[#111827] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#1f2937] transition-colors">Apply</button>
 
                 <a href="{{ route('records.logs') }}" class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition-colors">Reset</a>
             </form>
