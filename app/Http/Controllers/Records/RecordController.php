@@ -300,7 +300,9 @@ class RecordController extends Controller
      */
     private function filtered(array $filters, ?Collection $clients = null): Builder
     {
-        $query = $this->search->search($filters);
+        $query = $this->search->search($filters)
+            ->where('status', '!=', RecordStatus::Archived->value)
+            ->whereNull('archived_at');
 
         if ($filters['client'] !== '') {
             $authorizedIds = ($clients ?? $this->companyDirectory->clients())->pluck('id')->map(fn ($id): string => (string) $id)->all();

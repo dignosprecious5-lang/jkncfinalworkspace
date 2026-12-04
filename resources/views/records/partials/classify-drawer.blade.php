@@ -41,22 +41,24 @@
 
             {{-- ============ LEFT: DOCUMENT PREVIEW ============ --}}
             <section class="flex min-h-0 min-w-0 flex-col border-r border-ordo-line bg-white max-[980px]:border-r-0 max-[980px]:border-b">
-                <div class="shrink-0 border-b border-gray-200 px-5 py-3.5 bg-white">
+                <div class="shrink-0 border-b border-gray-200 px-5 py-2.5 bg-white">
                     <h3 class="m-0 text-base font-bold text-gray-900">Document Preview</h3>
                     <p class="mt-0.5 mb-0 text-xs text-gray-500">
                         Review the uploaded file while encoding its records information.
                     </p>
                 </div>
 
-                <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-ordo-bg p-3">
-                    <div class="flex min-h-0 flex-1 flex-col rounded-[14px] border border-[#dfe5ed] bg-[#eef2f6] p-2.5 shadow-[0_2px_8px_rgba(15,23,42,.04)]">
-                        <div class="mb-2 flex h-[36px] shrink-0 items-center justify-between rounded-full border border-ordo-line bg-white px-3.5 text-[10px] text-[#697386]">
-                            <strong class="text-[10px] font-semibold text-[#667085]">Document Holder</strong>
-                            <div class="flex items-center gap-1.5">
+                <div class="flex min-h-0 flex-1 flex-col overflow-hidden bg-ordo-bg p-2">
+                    <div class="flex min-h-0 flex-1 flex-col rounded-[14px] border border-[#dfe5ed] bg-[#eef2f6] p-2 shadow-[0_2px_8px_rgba(15,23,42,.04)]">
+                        <div class="mb-1.5 flex h-[34px] shrink-0 items-center justify-between rounded-full border border-ordo-line bg-white px-3.5 text-[10px] text-[#697386]">
+                            <strong class="truncate text-[10px] font-semibold text-[#667085]" x-text="documentHolderFile() ? documentHolderFile().name : 'Document Holder'"></strong>
+                            <div class="flex shrink-0 items-center gap-1.5">
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'preview' && 'active'"
                                         x-on:click="pane = 'preview'; closeOcrSearch()">Preview</button>
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'ocr' && 'active'"
                                         x-on:click="pane = 'ocr'">OCR Text</button>
+                                <a x-show="documentHolderFile()" x-bind:href="documentHolderFile() ? documentHolderFile().downloadUrl : '#'"
+                                   class="mini-btn inline-flex items-center no-underline">Download</a>
                                 <button type="button" class="mini-btn ocr"
                                         x-bind:disabled="reReading || ! master"
                                         x-on:click="reRead()">
@@ -174,22 +176,6 @@
                             </div>
                             <p class="mt-1.75 mb-0 text-[9px] leading-[1.5] text-[#98a2b3]" x-show="reReadMessage !== ''" x-cloak
                                x-text="reReadMessage"></p>
-                        </div>
-
-                        <div class="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ordo-line bg-white px-3 py-2.5">
-                            <div class="min-w-0">
-                                <div class="truncate text-[10px] font-semibold" x-text="documentHolderFile() ? documentHolderFile().name : 'Document'"></div>
-                                <div class="mt-0.5 text-[9px] text-[#98a2b3]" x-text="masterMeta(documentHolderFile())"></div>
-                            </div>
-                            <a x-show="documentHolderFile() && (documentHolderFile().renderedUrl || documentHolderFile().renderMode !== 'download')"
-                               x-bind:href="documentHolderFile() ? (documentHolderFile().renderedUrl || documentHolderFile().previewUrl) : '#'" target="_blank" rel="noopener"
-                               class="shrink-0 rounded-lg border border-ordo-line bg-white px-3 py-2 text-[12px] text-[#374151] transition-colors hover:bg-[#f9fafb]">
-                                Open File
-                            </a>
-                            <a x-show="documentHolderFile()" x-bind:href="documentHolderFile() ? documentHolderFile().downloadUrl : '#'"
-                               class="shrink-0 rounded-lg border border-ordo-line bg-white px-3 py-2 text-[12px] text-[#374151] transition-colors hover:bg-[#f9fafb]">
-                                Download
-                            </a>
                         </div>
                     </div>
                 </div>
