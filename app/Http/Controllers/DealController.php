@@ -3709,7 +3709,9 @@ class DealController extends Controller
             ['label' => 'Others', 'status' => 'pending'],
         ]));
         $startKyc = (array) ($start?->kyc_requirements ?? []);
-        $hasVisibleKycRows = collect($startKyc['sole'] ?? [])->isNotEmpty() || collect($startKyc['juridical'] ?? [])->isNotEmpty();
+        $hasVisibleKycRows = collect($startKyc['sole'] ?? [])->isNotEmpty()
+            || collect($startKyc['individual'] ?? [])->isNotEmpty()
+            || collect($startKyc['juridical'] ?? [])->isNotEmpty();
         if (! $hasVisibleKycRows) {
             $startKyc = $this->projectProvisioner->resolveDealWorkspaceStartKyc($project);
         }
@@ -3749,6 +3751,7 @@ class DealController extends Controller
             'startChecklist' => $startChecklist,
             'startKycOrganization' => (string) ($startKyc['organization_type'] ?? 'unknown'),
             'startKycSole' => collect($startKyc['sole'] ?? []),
+            'startKycIndividual' => collect($startKyc['individual'] ?? []),
             'startKycJuridical' => collect($startKyc['juridical'] ?? []),
             'startReqs' => $startReqs,
             'startApprovalSteps' => $startApprovalSteps,

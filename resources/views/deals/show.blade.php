@@ -328,6 +328,7 @@
                                 'startChecklist' => $startChecklist,
                                 'startKycOrganization' => $startKycOrganization,
                                 'startKycSole' => $startKycSole,
+                                'startKycIndividual' => $startKycIndividual ?? collect(),
                                 'startKycJuridical' => $startKycJuridical,
                                 'startReqs' => $startReqs,
                                 'startApprovalSteps' => $startApprovalSteps,
