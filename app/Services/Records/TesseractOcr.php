@@ -31,17 +31,15 @@ class TesseractOcr
         $pageCount = $this->pageCounter->count($path);
         $maxPages = max(1, (int) config('ordo.ocr.max_pdf_pages', 100));
 
-        if ($pageCount === null) {
-            throw new RuntimeException('The PDF page count could not be determined for OCR.');
-        }
-
-        if ($pageCount > $maxPages) {
+        if ($pageCount !== null && $pageCount > $maxPages) {
             throw new RuntimeException(sprintf(
                 'The PDF has %d pages; OCR is limited to %d pages per file.',
                 $pageCount,
                 $maxPages,
             ));
         }
+
+        $lastPage = $pageCount ?? $maxPages;
 
         $directory = sys_get_temp_dir().DIRECTORY_SEPARATOR.'ordo-ocr-'.bin2hex(random_bytes(12));
 
@@ -56,7 +54,7 @@ class TesseractOcr
             $this->run([
                 (string) config('ordo.ocr.pdftoppm_binary', 'pdftoppm'),
                 '-f', '1',
-                '-l', (string) $pageCount,
+                '-l', (string) $lastPage,
                 '-r', (string) max(72, (int) config('ordo.ocr.pdf_dpi', 180)),
                 '-png',
                 $path,

@@ -103,7 +103,7 @@ class DocumentTextExtractor
     {
         $text = $this->fromPdf($absolutePath);
 
-        if ($text['reason'] === null || ! str_contains($text['reason'], 'no text layer')) {
+        if ($text['reason'] === null) {
             return $text;
         }
 
