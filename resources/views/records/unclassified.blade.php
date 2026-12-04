@@ -101,7 +101,7 @@
                         <option value="other" @selected($type === 'other')>Other</option>
                     </select>
 
-                    <a href="{{ route('records.unclassified') }}" class="inline-flex items-center justify-center rounded-lg bg-[#334155] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-sm transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#334155] focus:ring-offset-1">Reset</a>
+                    <a href="{{ route('records.unclassified') }}" class="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 transition-colors">Reset</a>
                 </form>
 
                 <x-ordo.button type="button" variant="default" x-on:click="$dispatch('ordo:bulk-open')">
