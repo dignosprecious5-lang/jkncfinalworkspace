@@ -181,7 +181,11 @@ class ClassifyController extends Controller
                 'statusLabel' => $item->status->label(),
                 'suggestedClassificationId' => (string) ($item->suggested_classification_id ?? ''),
                 'suggestedIndexId' => (string) ($item->suggested_index_id ?? ''),
-                'detectedClient' => $this->intelligence->detectClient($item->files->first()?->ocr_text, $clients),
+                'detectedClient' => $this->intelligence->detectClient(
+                    $item->files->first()?->ocr_text,
+                    $clients,
+                    trim(implode(' ', array_filter([$item->title, $item->files->first()?->original_name]))),
+                ),
                 'files' => $item->files->map(fn ($file): array => [
                     'id' => (string) $file->id,
                     'name' => $file->original_name,

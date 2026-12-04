@@ -14,24 +14,49 @@ class DocumentIntelligenceService
      * @param Collection<int, Company> $clients Companies already scoped to the active tenant.
      * @return array{id: string, name: string}|null
      */
-    public function detectClient(?string $ocrText, Collection $clients): ?array
+    public function detectClient(?string $ocrText, Collection $clients, ?string $fallbackText = null): ?array
     {
-        if (blank($ocrText)) {
+        $combined = trim(implode("\n", array_filter([(string) $ocrText, (string) $fallbackText])));
+        if ($combined === '' || $clients->isEmpty()) {
             return null;
         }
 
         $normalize = static fn (?string $value): string => trim(preg_replace('/[^\p{L}\p{N}]+/u', ' ', mb_strtolower((string) $value)) ?? '');
-        $document = ' '.$normalize($ocrText).' ';
-        preg_match_all('/^\h*(?:(?:client|customer|taxpayer|registered|company)\h+)?name(?:\h*:\h*|\h*\R\h*)([^\r\n]+)/imu', $ocrText, $fields);
-        $labeledNames = array_map($normalize, $fields[1] ?? []);
-        $namesFor = static fn (Company $client): array => array_values(array_filter(array_map($normalize, [$client->company_name, $client->getRawOriginal('name')])));
+        $ocrFuzzy = static fn (string $value): string => strtr($value, ['1' => 'i', 'l' => 'i', '0' => 'o']);
+        $stripSuffix = static fn (string $value): string => trim(preg_replace('/\b(?:inc|incorporated|corp|corporation|co|company|ltd|limited|llc|opc|phils|philippines)\b$/u', '', $value) ?? '');
+
+        $document = ' '.$normalize($combined).' ';
+        $fuzzyDocument = ' '.$ocrFuzzy($normalize($combined)).' ';
+
+        preg_match_all('/^\h*(?:(?:client|customer|taxpayer|registered|company)\h+)?name(?:\h*:\h*|\h*\R\h*)([^\r\n]+)/imu', (string) $ocrText, $fields);
+        $labeledNames = array_filter(array_map($normalize, $fields[1] ?? []));
+        $namesFor = static fn (Company $client): array => array_values(array_unique(array_filter(array_map($normalize, [$client->company_name, $client->getRawOriginal('name')]))));
+
+        // 1. Exact labeled taxpayer/company name match
         $matches = $clients->filter(fn (Company $client): bool => array_intersect($namesFor($client), $labeledNames) !== []);
 
+        // 2. Full normalized company name anywhere in OCR text or filename
         if ($matches->isEmpty()) {
             $matches = $clients->filter(function (Company $client) use ($namesFor, $document): bool {
                 foreach ($namesFor($client) as $name) {
                     if (str_contains($name, ' ') && str_contains($document, ' '.$name.' ')) {
                         return true;
+                    }
+                }
+
+                return false;
+            });
+        }
+
+        // 3. Core company name (without Inc./Corp.) or OCR-tolerant (1/l/I, 0/O) match
+        if ($matches->isEmpty()) {
+            $matches = $clients->filter(function (Company $client) use ($namesFor, $stripSuffix, $ocrFuzzy, $document, $fuzzyDocument): bool {
+                foreach ($namesFor($client) as $name) {
+                    $core = $stripSuffix($name);
+                    if ($core !== '' && (str_contains($core, ' ') || mb_strlen($core) >= 6)) {
+                        if (str_contains($document, ' '.$core.' ') || str_contains($fuzzyDocument, ' '.$ocrFuzzy($core).' ')) {
+                            return true;
+                        }
                     }
                 }
 
@@ -287,7 +312,8 @@ class DocumentIntelligenceService
 
         // Fallback: find the first meaningful heading line in the document text
         $skipPatterns = [
-            '/^republi[ck]/i',
+            '/^repub/i',
+            '/pilipinas|philippines/i',
             '/^department of/i',
             '/^kagawaran/i',
             '/^kawanihan/i',
@@ -307,6 +333,12 @@ class DocumentIntelligenceService
                 continue;
             }
             if (! preg_match('/[A-Za-z]{3,}/', $clean)) {
+                continue;
+            }
+            // Reject garbled OCR lines with noisy punctuation/symbols (e.g. "REPUBL .. ,;~ .~ILIPINAS")
+            $compact = preg_replace('/\s+/', '', $clean) ?? '';
+            $noiseCount = preg_match_all('/[^A-Za-z0-9\-&\(\)\/\.\',]/', $compact);
+            if (preg_match('/[\.,;~_`]{2,}/', $clean) || ($compact !== '' && ($noiseCount / strlen($compact)) > 0.15)) {
                 continue;
             }
 
