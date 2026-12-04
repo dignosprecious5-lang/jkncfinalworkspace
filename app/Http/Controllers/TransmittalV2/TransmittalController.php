@@ -363,9 +363,10 @@ class TransmittalController extends Controller implements HasMiddleware
                 $record = $rEntry['record'];
                 /** @var \App\Models\RecordFile $recordFile */
                 $recordFile = $rEntry['record_file'];
-                $diskName = (string) ($recordFile->disk ?: 'local');
-                $absPath = Storage::disk($diskName)->path($recordFile->storage_path);
-                if (! is_file($absPath)) {
+                $diskName = (string) ($recordFile->disk ?: config('filesystems.default', 'local'));
+                $storedKey = (string) ($recordFile->path ?? '');
+                $absPath = $storedKey !== '' ? Storage::disk($diskName)->path($storedKey) : '';
+                if ($absPath === '' || ! is_file($absPath)) {
                     throw new \RuntimeException('Stored file for Record Management document could not be found.');
                 }
                 $recordUpload = new UploadedFile(
