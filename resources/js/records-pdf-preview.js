@@ -29,10 +29,10 @@ function loadLibrary(scriptUrl, workerUrl) {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 
-export function fitPage(width, height, availableWidth, availableHeight, zoom = 1, mode = 'width') {
-    const baseScale = mode === 'page'
-        ? Math.min(availableWidth / width, availableHeight / height)
-        : (availableWidth / width);
+export function fitPage(width, height, availableWidth, availableHeight, zoom = 1, mode = 'page') {
+    const baseScale = mode === 'width'
+        ? (availableWidth / width)
+        : Math.min(availableWidth / width, availableHeight / height);
     const scale = baseScale * zoom;
     return { width: width * scale, height: height * scale };
 }
@@ -67,7 +67,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
         page: 1,
         totalPages: 0,
         zoom: 1,
-        fitMode: 'width',
+        fitMode: 'page',
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
         fileUrl: '',
@@ -110,7 +110,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
             this.page = 1;
             this.totalPages = 0;
             this.zoom = 1;
-            this.fitMode = 'width';
+            this.fitMode = 'page';
             this.fileUrl = '';
             this.fullscreenError = false;
 
@@ -172,7 +172,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
             const { width: stageWidth, height: stageHeight } = stage.getBoundingClientRect();
             lastStageWidth = stageWidth;
             lastStageHeight = stageHeight;
-            const width = stageWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 12;
+            const width = stageWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
             const height = stageHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
             if (width <= 0 || height <= 0) return;
 
@@ -190,7 +190,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
 
                     const native = page.getViewport({ scale: 1 });
                     size = fitPage(native.width, native.height, width, height, this.zoom, this.fitMode);
-                    const density = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(6_000_000 / Math.max(1, size.width * size.height)));
+                    const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12_000_000 / Math.max(1, size.width * size.height)));
                     const viewport = page.getViewport({ scale: size.width / native.width * density });
                     media = document.createElement('canvas');
                     media.width = Math.ceil(viewport.width);
@@ -239,11 +239,8 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
         },
 
         fit() {
-            if (this.zoom !== 1) {
-                this.zoom = 1;
-            } else {
-                this.fitMode = this.fitMode === 'width' ? 'page' : 'width';
-            }
+            this.zoom = 1;
+            this.fitMode = 'page';
             this.$refs.viewport.scrollTo(0, 0);
             this.renderPage();
         },

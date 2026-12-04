@@ -25,6 +25,10 @@
             if (this.selectedIndex && !this.filteredIndexes().some(item => item.code === this.selectedIndex)) {
                 this.selectedIndex = '';
             }
+            this.$nextTick(() => this.submitFilters());
+        },
+        submitFilters() {
+            this.$refs.filterForm?.submit();
         },
         openPreview(id) {
             const rec = this.recordsMap[id];
@@ -58,7 +62,7 @@
     @keydown.escape.window="if (!document.fullscreenElement && (previewOpen || detailsOpen)) closeModals()"
 >
     {{-- Filter Bar --}}
-    <form method="GET" action="{{ $baseRoute }}" class="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
+    <form x-ref="filterForm" method="GET" action="{{ $baseRoute }}" class="mb-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm space-y-3">
         @if (empty($lockedCompany))
             <input type="hidden" name="section" value="records">
         @endif
@@ -69,6 +73,7 @@
                 type="text"
                 name="record_q"
                 value="{{ $moduleFilters['record_q'] ?? '' }}"
+                @input.debounce.350ms="submitFilters()"
                 placeholder="{{ $module === 'transmittal' ? 'Search Record Ref, Transmittal Ref, document title, source...' : 'Search Record Ref, document title, external reference, source...' }}"
                 class="h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
@@ -78,6 +83,7 @@
             @if (empty($lockedCompany))
                 <select
                     name="record_company"
+                    @change="submitFilters()"
                     aria-label="Filter by Company"
                     class="h-10 min-w-[200px] flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
                 >
@@ -106,6 +112,7 @@
             <select
                 name="record_index"
                 x-model="selectedIndex"
+                @change="submitFilters()"
                 aria-label="Filter by Index"
                 class="h-10 min-w-[200px] flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             >
@@ -114,13 +121,6 @@
                     <option :value="idx.code" :selected="idx.code === selectedIndex" x-text="`${idx.code} — ${idx.name}`"></option>
                 </template>
             </select>
-
-            <button
-                type="submit"
-                class="h-10 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 transition"
-            >
-                Apply
-            </button>
 
             <a
                 href="{{ empty($lockedCompany) ? $baseRoute . '?section=records' : $baseRoute }}"

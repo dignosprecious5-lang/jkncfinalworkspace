@@ -85,21 +85,21 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 rounded-lg border border-b-0 border-ordo-line bg-[#fbfcfe] px-4 py-3">
-                <form method="GET" action="{{ route('records.unclassified') }}" class="flex flex-1 flex-wrap items-center gap-2">
+                <form x-data="{ submit() { this.$el.submit(); } }" method="GET" action="{{ route('records.unclassified') }}" class="flex flex-1 flex-wrap items-center gap-2">
                     <input type="search" name="q" value="{{ $search }}"
+                           x-on:input.debounce.350ms="submit()"
                            placeholder="Search uploaded files..."
                            aria-label="Search uploaded files"
                            class="min-w-[220px] flex-1 rounded-lg border border-ordo-line bg-white px-3 py-2 text-xs md:text-sm outline-none focus:border-ordo-blue" />
 
                     <select name="type" aria-label="Filter by file type"
+                            x-on:change="submit()"
                             class="rounded-lg border border-ordo-line bg-white px-3 py-2 text-xs md:text-sm outline-none focus:border-ordo-blue">
                         <option value="">All file types</option>
                         <option value="image" @selected($type === 'image')>Images</option>
                         <option value="pdf" @selected($type === 'pdf')>PDF</option>
                         <option value="other" @selected($type === 'other')>Other</option>
                     </select>
-
-                    <button type="submit" class="inline-flex items-center justify-center rounded-lg bg-[#1e293b] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-sm transition hover:bg-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#1e293b] focus:ring-offset-1">Apply</button>
 
                     <a href="{{ route('records.unclassified') }}" class="inline-flex items-center justify-center rounded-lg bg-[#334155] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-sm transition hover:bg-[#1e293b] focus:outline-none focus:ring-2 focus:ring-[#334155] focus:ring-offset-1">Reset</a>
                 </form>
