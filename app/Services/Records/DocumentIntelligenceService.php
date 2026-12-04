@@ -294,12 +294,23 @@ class DocumentIntelligenceService
         ];
 
         $upper = strtoupper($ocrText);
+        $fuzzyUpper = strtr($upper, ['1' => 'I', '0' => 'O', '|' => 'I']);
         $baseTitle = null;
 
         foreach ($knownTitles as $needle => $label) {
-            if (str_contains($upper, $needle)) {
+            if (str_contains($upper, $needle) || str_contains($fuzzyUpper, strtr($needle, ['1' => 'I', '0' => 'O']))) {
                 $baseTitle = $label;
                 break;
+            }
+        }
+
+        if ($baseTitle === null) {
+            if (preg_match('/\b2303\b/', $upper)) {
+                $baseTitle = 'Certificate of Registration (BIR Form 2303)';
+            } elseif (preg_match('/\b2307\b/', $upper)) {
+                $baseTitle = 'Certificate of Creditable Tax Withheld at Source (BIR Form 2307)';
+            } elseif (preg_match('/\b1601[\-\s]?c\b/i', $upper)) {
+                $baseTitle = 'Monthly Remittance Return (BIR Form 1601-C)';
             }
         }
 
