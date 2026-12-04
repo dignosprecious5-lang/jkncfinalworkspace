@@ -68,11 +68,30 @@ class DocumentTextExtractor
             return $this->none('The PDF could not be parsed: '.$e->getMessage());
         }
 
-        if ($text === '') {
+        if ($text === '' || $this->isWatermarkOrSparseScanText($text)) {
             return $this->none('The PDF has no text layer. It is probably a scan.');
         }
 
         return ['text' => $text, 'reason' => null];
+    }
+
+    /**
+     * Mobile scanner apps (e.g. CamScanner, Adobe Scan, TapScanner) often embed a
+     * tiny watermark text layer into otherwise image-only scanned PDFs. When the
+     * extracted PDF text is only watermarks or too sparse to be a real document,
+     * treat it as a scan so Tesseract OCR runs on the rendered pages.
+     */
+    private function isWatermarkOrSparseScanText(string $text): bool
+    {
+        $stripped = preg_replace([
+            '/\bscanned\s+(?:with|by)\s+[a-z0-9\s\-]{2,30}/i',
+            '/\b(?:camscanner|adobe\s*scan|tapscanner|genius\s*scan|microsoft\s*lens|clear\s*scan|vflat)\b/i',
+            '/\bpage\s*\d+(?:\s*(?:of|\/)\s*\d+)?\b/i',
+        ], '', $text) ?? $text;
+
+        $meaningful = preg_replace('/[^a-zA-Z0-9]+/', '', $stripped) ?? '';
+
+        return strlen($meaningful) < 40;
     }
 
     /**

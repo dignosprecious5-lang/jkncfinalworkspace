@@ -396,6 +396,8 @@ class DocumentIntelligenceService
             '/^page \d+/i',
             '/^bir form/i',
             '/^revised /i',
+            '/^camscanner\b/i',
+            '/^scanned\s+(with|by)\b/i',
         ];
 
         $lines = preg_split('/\r\n|\r|\n/', $ocrText) ?: [];

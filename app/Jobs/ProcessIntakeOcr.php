@@ -136,7 +136,9 @@ class ProcessIntakeOcr implements ShouldQueue
                     $updates = [];
 
                     $defaultStem = pathinfo((string) $masterFile->original_name, PATHINFO_FILENAME);
-                    if (! empty($detected['title']) && (blank($item->title) || strcasecmp(trim((string) $item->title), trim($defaultStem)) === 0)) {
+                    $currentTitle = trim((string) $item->title);
+                    $isWatermarkTitle = (bool) preg_match('/^(?:camscanner|adobe\s*scan|tapscanner|scanned\s+(?:with|by)\b)/i', $currentTitle);
+                    if (! empty($detected['title']) && ($currentTitle === '' || strcasecmp($currentTitle, trim($defaultStem)) === 0 || $isWatermarkTitle)) {
                         $updates['title'] = mb_substr((string) $detected['title'], 0, 255);
                     }
                     if (blank($item->external_reference_number) && ! empty($detected['external_reference_number'])) {
