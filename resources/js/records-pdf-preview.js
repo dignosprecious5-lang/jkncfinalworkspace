@@ -29,8 +29,11 @@ function loadLibrary(scriptUrl, workerUrl) {
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 
-export function fitPage(width, height, availableWidth, availableHeight, zoom = 1) {
-    const scale = Math.min(availableWidth / width, availableHeight / height) * zoom;
+export function fitPage(width, height, availableWidth, availableHeight, zoom = 1, mode = 'width') {
+    const baseScale = mode === 'page'
+        ? Math.min(availableWidth / width, availableHeight / height)
+        : (availableWidth / width);
+    const scale = baseScale * zoom;
     return { width: width * scale, height: height * scale };
 }
 
@@ -42,6 +45,9 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
     let pdf;
     let image;
     let resizeObserver;
+    let resizeTimer = null;
+    let lastStageWidth = 0;
+    let lastStageHeight = 0;
     let sourceRevision = 0;
     let paintRevision = 0;
 
@@ -61,6 +67,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
         page: 1,
         totalPages: 0,
         zoom: 1,
+        fitMode: 'width',
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
         fileUrl: '',
@@ -68,9 +75,22 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
         fullscreenError: false,
 
         init() {
+            // Warm up PDF.js in the background so opening the first preview is instant.
+            if (scriptUrl && workerUrl) {
+                loadLibrary(scriptUrl, workerUrl).catch(() => {});
+            }
             this.$nextTick(() => {
                 if (!this.$el.isConnected) return;
-                resizeObserver = new ResizeObserver(() => this.renderPage());
+                resizeObserver = new ResizeObserver(() => {
+                    const stage = this.$refs.viewport;
+                    if (!stage) return;
+                    const rect = stage.getBoundingClientRect();
+                    if (Math.abs(rect.width - lastStageWidth) < 4 && Math.abs(rect.height - lastStageHeight) < 4) {
+                        return;
+                    }
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(() => this.renderPage(), 100);
+                });
                 resizeObserver.observe(this.$refs.viewport);
             });
         },
@@ -90,6 +110,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
             this.page = 1;
             this.totalPages = 0;
             this.zoom = 1;
+            this.fitMode = 'width';
             this.fileUrl = '';
             this.fullscreenError = false;
 
@@ -149,7 +170,9 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
             const stage = this.$refs.viewport;
             const style = getComputedStyle(stage);
             const { width: stageWidth, height: stageHeight } = stage.getBoundingClientRect();
-            const width = stageWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            lastStageWidth = stageWidth;
+            lastStageHeight = stageHeight;
+            const width = stageWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 12;
             const height = stageHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
             if (width <= 0 || height <= 0) return;
 
@@ -166,8 +189,8 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
                     if (revision !== paintRevision) return;
 
                     const native = page.getViewport({ scale: 1 });
-                    size = fitPage(native.width, native.height, width, height, this.zoom);
-                    const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12_000_000 / (size.width * size.height)));
+                    size = fitPage(native.width, native.height, width, height, this.zoom, this.fitMode);
+                    const density = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(6_000_000 / Math.max(1, size.width * size.height)));
                     const viewport = page.getViewport({ scale: size.width / native.width * density });
                     media = document.createElement('canvas');
                     media.width = Math.ceil(viewport.width);
@@ -177,7 +200,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
                     paintTask = page.render({ canvasContext: media.getContext('2d'), viewport, background: '#fff' });
                     await paintTask.promise;
                 } else {
-                    size = fitPage(image.naturalWidth, image.naturalHeight, width, height, this.zoom);
+                    size = fitPage(image.naturalWidth, image.naturalHeight, width, height, this.zoom, this.fitMode);
                 }
 
                 if (revision !== paintRevision) return;
@@ -201,8 +224,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
 
             this.page = next;
             pageByFile.set(activeKey, next);
-            this.state = 'loading';
-            this.clearPaper();
+            this.$refs.viewport.scrollTo(0, 0);
             this.renderPage();
         },
 
@@ -217,7 +239,11 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
         },
 
         fit() {
-            this.zoom = 1;
+            if (this.zoom !== 1) {
+                this.zoom = 1;
+            } else {
+                this.fitMode = this.fitMode === 'width' ? 'page' : 'width';
+            }
             this.$refs.viewport.scrollTo(0, 0);
             this.renderPage();
         },
@@ -242,6 +268,7 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
 
         destroy() {
             sourceRevision++;
+            clearTimeout(resizeTimer);
             resizeObserver?.disconnect();
             releaseDocument();
         },

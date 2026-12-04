@@ -111,6 +111,7 @@ class RecordFileStreamer
             // Advertised so the browser's PDF viewer asks for what it needs rather
             // than buffering a large document end to end before drawing it.
             'Accept-Ranges' => 'bytes',
+            'Cache-Control' => 'private, max-age=300',
         ];
     }
 

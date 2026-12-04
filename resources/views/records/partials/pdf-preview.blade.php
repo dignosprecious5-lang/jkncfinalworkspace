@@ -23,11 +23,10 @@
             .records-viewer-toolbar :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
             .records-viewer-viewport {
                 position: relative; display: flex; flex: 1 1 0; min-height: 0; min-width: 0;
-                overflow: hidden; padding: 12px;
+                overflow: auto; padding: 12px; align-items: flex-start; justify-content: center;
             }
-            .records-viewer-viewport.is-zoomed { overflow: auto; }
             .records-viewer-paper {
-                flex: none; margin: auto; background: #fff;
+                flex: none; margin: 0 auto; background: #fff;
                 box-shadow: 0 0 0 1px #cbd5e1, 0 3px 12px rgb(15 23 42 / 8%);
             }
             .records-viewer-paper canvas, .records-viewer-paper img { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -54,7 +53,8 @@
         <div class="records-viewer-controls">
             <button type="button" aria-label="Zoom Out" x-bind:disabled="!totalPages || zoom <= minZoom" x-on:click="changeZoom(-1)">−</button>
             <button type="button" aria-label="Zoom In" x-bind:disabled="!totalPages || zoom >= maxZoom" x-on:click="changeZoom(1)">+</button>
-            <button type="button" x-bind:disabled="!totalPages" x-on:click="fit()">Fit to Page</button>
+            <button type="button" x-bind:disabled="!totalPages" x-on:click="fit()"
+                    x-text="fitMode === 'width' ? 'Fit to Page' : 'Fit Width'"></button>
             <button type="button" x-bind:aria-pressed="fullscreen" x-on:click="toggleFullscreen()"
                     x-text="fullscreen ? 'Exit Fullscreen' : 'Fullscreen Preview'"></button>
         </div>
