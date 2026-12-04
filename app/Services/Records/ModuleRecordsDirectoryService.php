@@ -449,15 +449,15 @@ class ModuleRecordsDirectoryService
         return $this->scopedLinks($link)->whereIn('linked_type', ['transmittal', 'Transmittal', Transmittal::class]);
     }
 
-    private function scopedLinks(Builder $link): Builder
+    private function scopedLinks($link)
     {
         $tenantId = $this->context->current()->tenant_id;
 
         return $link
             ->when(
                 $tenantId === null || $tenantId === '',
-                static fn (Builder $q) => $q->where(static fn (Builder $inner) => $inner->whereNull('record_links.tenant_id')->orWhere('record_links.tenant_id', '')),
-                static fn (Builder $q) => $q->where('record_links.tenant_id', $tenantId),
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('record_links.tenant_id')->orWhere('record_links.tenant_id', '')),
+                static fn ($q) => $q->where('record_links.tenant_id', $tenantId),
             )
             ->where('record_links.company_id', $this->context->id());
     }
