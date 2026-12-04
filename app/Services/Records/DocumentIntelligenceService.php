@@ -113,7 +113,11 @@ class DocumentIntelligenceService
         }
 
         $classifications = RecordClassification::query()
-            ->where('tenant_id', $tenantId)
+            ->when(
+                $tenantId === null || $tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                static fn ($q) => $q->where('tenant_id', $tenantId),
+            )
             ->where('company_id', $companyId)
             ->where('is_active', true)
             ->with(['indexes' => fn ($q) => $q->where('is_active', true)->orderBy('sort_order')->orderBy('code')])
@@ -145,13 +149,13 @@ class DocumentIntelligenceService
             'secretary' => ['secretary certificate', "secretary's certificate", 'sec cert', 'corporate secretary'],
             'incorporation' => ['articles of incorporation', 'by-laws', 'certificate of incorporation'],
             'bank' => ['bank statement', 'bank maintenance', 'deposit confirmation', 'bank account'],
-            'contract' => ['memorandum of agreement', 'contract of', 'service agreement', 'lease agreement', 'deed of'],
+            'contract' => ['memorandum of agreement', 'contract of', 'service agreement', 'lease agreement', 'deed of', 'notice of award', 'notice to proceed', 'purchase order'],
             'agreement' => ['memorandum of agreement', 'agreement', 'contract of', 'deed of'],
             'legal' => ['memorandum of agreement', 'affidavit', 'notarized', 'deed of', 'contract of'],
             'policy' => ['policy', 'policies', 'standard operating procedure', 'sop'],
             'sop' => ['standard operating procedure', 'sop', 'operational policies'],
             'land title' => ['transfer certificate of title', 'land title', 'tct', 'oct'],
-            'letter' => ['dear ', 'correspondence', 'memorandum'],
+            'letter' => ['dear ', 'correspondence', 'memorandum', 'notice of award', 'notice to proceed'],
             'memo' => ['employment memo', 'personnel notice', 'memorandum'],
             'permit' => ["mayor's permit", 'business permit', 'sanitary permit', 'barangay clearance'],
             'financial' => ['financial statement', 'balance sheet', 'income statement', 'official receipt', 'sales invoice'],
@@ -291,6 +295,11 @@ class DocumentIntelligenceService
             'CONTRACT OF LEASE' => 'Contract of Lease',
             'SERVICE AGREEMENT' => 'Service Agreement',
             'NON-DISCLOSURE AGREEMENT' => 'Non-Disclosure Agreement',
+            'NOTICE OF AWARD' => 'Notice of Award',
+            'NOTICE TO PROCEED' => 'Notice to Proceed',
+            'PURCHASE ORDER' => 'Purchase Order',
+            'DELIVERY RECEIPT' => 'Delivery Receipt',
+            'WORK ORDER' => 'Work Order',
         ];
 
         $upper = strtoupper($ocrText);

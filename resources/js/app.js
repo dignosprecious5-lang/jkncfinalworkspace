@@ -2120,6 +2120,7 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
     pane: 'preview',
     current: null,
     detectedClient: null,
+    autoReReadIds: {},
     // The item to open on load, when the Integration tab's "Register" sent the
     // reader here with ?open=. Null on an ordinary visit.
     initialItemId: initialItemId ?? null,
@@ -2236,6 +2237,7 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
 
     canSubmit() {
         if (! this.current
+            || ! this.form.client_id
             || ! this.form.record_classification_id
             || ! this.form.record_index_id
             || this.form.title.trim() === ''
@@ -2342,6 +2344,14 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
             if (urls && urls.status) {
                 this.followReading(urls.status);
             }
+        } else if (
+            masterFile
+            && ! masterFile.ocrText
+            && (masterFile.ocrStatus === 'needs_review' || masterFile.ocrStatus === 'failed')
+            && ! this.autoReReadIds[String(masterFile.id)]
+        ) {
+            this.autoReReadIds[String(masterFile.id)] = true;
+            this.reRead();
         }
 
         this.open = true;
@@ -2401,6 +2411,11 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
                 ['DEED OF ABSOLUTE SALE', 'Deed of Absolute Sale'],
                 ['CONTRACT OF LEASE', 'Contract of Lease'],
                 ['SERVICE AGREEMENT', 'Service Agreement'],
+                ['NOTICE OF AWARD', 'Notice of Award'],
+                ['NOTICE TO PROCEED', 'Notice to Proceed'],
+                ['PURCHASE ORDER', 'Purchase Order'],
+                ['DELIVERY RECEIPT', 'Delivery Receipt'],
+                ['WORK ORDER', 'Work Order'],
             ];
 
             const upperOcr = rawOcr.toUpperCase();

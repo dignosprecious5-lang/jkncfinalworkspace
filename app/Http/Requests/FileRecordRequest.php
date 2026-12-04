@@ -21,7 +21,7 @@ class FileRecordRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'client_id' => ['nullable', 'string', 'max:36', 'regex:/^[1-9][0-9]*$/D',
+            'client_id' => ['required', 'string', 'max:36', 'regex:/^[1-9][0-9]*$/D',
                 Rule::exists('companies', 'id')->where(function ($query): void {
                     $tenantId = app(CompanyContext::class)->current()->tenant_id;
                     if ($tenantId === null || $tenantId === '') {
@@ -55,6 +55,7 @@ class FileRecordRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'client_id.required' => 'Select a Client.',
             'record_classification_id.required' => 'Select a Classification Code.',
             'record_index_id.required' => 'Select an Index Code.',
             'title.required' => 'Enter a Document Title.',

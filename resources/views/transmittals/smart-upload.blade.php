@@ -958,7 +958,7 @@
             <div class="panel-section-title">
                 <div>
                     <h2>Upload Documents</h2>
-                    <p>Select multiple files, drag and drop documents, capture a photo, or choose from Record Management.</p>
+                    <p>Select multiple files, drag and drop documents, capture a photo, or choose from All Records.</p>
                 </div>
 
                 <div class="smart-toolbar">
@@ -969,7 +969,7 @@
                         Take a Photo
                     </button>
                     <button type="button" class="btn-toolbar btn-toolbar-purple" id="btn-docmgmt-trigger">
-                        Record Management
+                        All Records
                     </button>
                     <button type="button" class="btn-toolbar btn-toolbar-outline" id="btn-reanalyze" style="display: none;">
                         Re-analyze OCR
@@ -1277,7 +1277,7 @@
 <div class="smart-modal-backdrop" id="docmgmt-modal" style="display: none;">
     <div class="smart-modal" style="max-width: 960px; width: 95%;">
         <div class="smart-modal-header">
-            <h3>Select from Record Management</h3>
+            <h3>Select from All Records</h3>
             <button type="button" class="btn-remove-file" id="btn-close-docmgmt">&times;</button>
         </div>
         <div class="smart-modal-body">
@@ -1346,7 +1346,7 @@
                         @empty
                             <tr>
                                 <td colspan="7" style="text-align: center; padding: 24px; color: #94a3b8;">
-                                    No filed records available in Record Management.
+                                    No filed records available in All Records.
                                 </td>
                             </tr>
                         @endforelse
@@ -2547,7 +2547,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             },
             duplicateWarning: false,
-            matchedRecord: { label: 'Record Management (No OCR)', tracking_number: recordNumber, document_name: name },
+            matchedRecord: { label: 'All Records (No OCR)', tracking_number: recordNumber, document_name: name },
             ocrStatus: 'completed'
         });
     }
@@ -2555,7 +2555,7 @@ document.addEventListener('DOMContentLoaded', function () {
     btnApplyDocmgmt.addEventListener('click', function () {
         const checked = document.querySelectorAll('.docmgmt-checkbox:checked');
         if (checked.length === 0) {
-            alert('Please select at least one document from Record Management.');
+            alert('Please select at least one document from All Records.');
             return;
         }
 

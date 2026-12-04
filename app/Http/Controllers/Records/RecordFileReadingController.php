@@ -107,8 +107,13 @@ class RecordFileReadingController extends Controller
      */
     private function file(string $file): RecordFile
     {
+        $tenantId = $this->context->tenantId();
         $resolved = RecordFile::query()
-            ->where('tenant_id', $this->context->tenantId())
+            ->when(
+                $tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                static fn ($q) => $q->where('tenant_id', $tenantId),
+            )
             ->where('company_id', $this->context->id())
             ->find($file);
 
@@ -152,11 +157,25 @@ class RecordFileReadingController extends Controller
      */
     private function state(RecordFile $file): JsonResponse
     {
-        $intake = $file->record_intake_item_id ? $file->intakeItem()->where('tenant_id', $file->tenant_id)
-            ->where('company_id', $file->company_id)->first() : null;
-        $detectedClient = $intake && ! $file->record_id && $file->ocr_status->isTerminal() && filled($file->ocr_text)
-            ? app(DocumentIntelligenceService::class)->detectClient($file->ocr_text, app(ModuleRecordsDirectoryService::class)->clients())
+        $tenantId = (string) ($file->tenant_id ?? '');
+        $intake = $file->record_intake_item_id ? $file->intakeItem()
+            ->when(
+                $tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                static fn ($q) => $q->where('tenant_id', $tenantId),
+            )
+            ->where('company_id', $file->company_id)
+            ->first() : null;
+
+        $intelligence = app(DocumentIntelligenceService::class);
+        $fallbackText = trim(($intake?->title ?? '').' '.($file->original_name ?? ''));
+        $detectedClient = $intake && ! $file->record_id && $file->ocr_status->isTerminal()
+            ? $intelligence->detectClient($file->ocr_text, app(ModuleRecordsDirectoryService::class)->clients(), $fallbackText)
             : null;
+
+        $detected = ($intake && ! $file->record_id && $file->ocr_status->isTerminal() && filled($file->ocr_text))
+            ? $intelligence->detect($intake)
+            : [];
 
         return response()->json([
             'id' => (string) $file->id,
@@ -166,13 +185,13 @@ class RecordFileReadingController extends Controller
             'ocrError' => str_starts_with((string) $file->ocr_error, 'claim:') ? null : $file->ocr_error,
             'ocrText' => $file->ocr_text,
             'ocrCompletedAt' => $file->ocr_completed_at?->format('Y-m-d H:i'),
-            'suggestedTitle' => $intake?->title,
+            'suggestedTitle' => $detected['title'] ?? $intake?->title,
             'detectedClient' => $detectedClient,
-            'suggestedExternalReference' => $intake?->external_reference_number,
-            'suggestedClassificationId' => $intake?->suggested_classification_id,
-            'suggestedIndexId' => $intake?->suggested_index_id,
-            'suggestedSource' => $intake?->source,
-            'suggestedDocumentDate' => $intake?->document_date?->format('Y-m-d'),
+            'suggestedExternalReference' => $intake?->external_reference_number ?: ($detected['external_reference_number'] ?? null),
+            'suggestedClassificationId' => $intake?->suggested_classification_id ?: ($detected['classification_id'] ?? null),
+            'suggestedIndexId' => $intake?->suggested_index_id ?: ($detected['index_id'] ?? null),
+            'suggestedSource' => $intake?->source ?: ($detected['source'] ?? null),
+            'suggestedDocumentDate' => $intake?->document_date?->format('Y-m-d') ?: ($detected['document_date'] ?? null),
         ]);
     }
 }

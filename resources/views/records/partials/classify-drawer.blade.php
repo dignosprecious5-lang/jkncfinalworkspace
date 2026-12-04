@@ -57,7 +57,7 @@
                                         x-on:click="pane = 'preview'; closeOcrSearch()">Preview</button>
                                 <button type="button" class="mini-btn" x-bind:class="pane === 'ocr' && 'active'"
                                         x-on:click="pane = 'ocr'">OCR Text</button>
-                                <button type="button" class="mini-btn ocr hidden"
+                                <button type="button" class="mini-btn ocr"
                                         x-bind:disabled="reReading || ! master"
                                         x-on:click="reRead()">
                                     <span x-show="! reReading">Re-read Document</span>
@@ -253,7 +253,7 @@
                     <div class="mb-3 text-[10px] font-bold uppercase tracking-[0.035em] text-[#344054]">Record Classification</div>
 
                     <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
-                        <x-ordo.field label="Client" full>
+                        <x-ordo.field label="Client" required full>
                             <template x-if="detectedClient">
                                 <div>
                                     <input type="hidden" name="client_id" x-bind:value="form.client_id" />
@@ -262,15 +262,17 @@
                                 </div>
                             </template>
                             <template x-if="!detectedClient">
-                                <select name="client_id" x-model="form.client_id" aria-label="Client"
+                                <select name="client_id" required x-model="form.client_id" aria-label="Client"
+                                        x-bind:aria-invalid="fieldError('client_id') ? 'true' : 'false'"
+                                        x-bind:class="fieldError('client_id') ? 'border-[#b42318]' : ''"
                                         class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
-                                    <option value="">Select client (optional)</option>
+                                    <option value="">Select client</option>
                                     @foreach ($clients as $client)
                                         <option value="{{ $client->id }}">{{ $client->company_name ?: $client->name }}</option>
                                     @endforeach
                                 </select>
                             </template>
-                            <p x-show="fieldError('client_id')" x-cloak class="text-[10px] text-ordo-danger" x-text="fieldError('client_id')"></p>
+                            <p x-show="fieldError('client_id')" x-cloak class="mt-1 text-[10px] text-[#b42318]" x-text="fieldError('client_id')"></p>
                         </x-ordo.field>
 
                         <x-ordo.field label="Classification" required full

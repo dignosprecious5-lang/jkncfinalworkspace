@@ -79,11 +79,17 @@ class ProcessIntakeOcr implements ShouldQueue
         $extractor = $this->extractor();
 
         foreach ($this->files() as $file) {
+            $tempPath = null;
             try {
                 $file->forceFill(['ocr_status' => OcrStatus::Reading])->save();
 
+                [$readablePath, $isTemp] = $this->resolveReadablePath($file);
+                if ($isTemp) {
+                    $tempPath = $readablePath;
+                }
+
                 $result = $extractor->extract(
-                    $this->absolutePath($file),
+                    $readablePath,
                     (string) $file->mime_type,
                     (string) $file->extension,
                 );
@@ -105,12 +111,20 @@ class ProcessIntakeOcr implements ShouldQueue
                 ])->save();
             } catch (Throwable $e) {
                 $this->settleForReview($file, $e->getMessage());
+            } finally {
+                if ($tempPath !== null && is_file($tempPath)) {
+                    @unlink($tempPath);
+                }
             }
         }
 
         try {
             $item = RecordIntakeItem::query()
-                ->where('tenant_id', $this->tenantId)
+                ->when(
+                    $this->tenantId === '',
+                    static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                    fn ($q) => $q->where('tenant_id', $this->tenantId),
+                )
                 ->where('company_id', $this->companyId)
                 ->find($this->recordIntakeItemId);
 
@@ -186,20 +200,65 @@ class ProcessIntakeOcr implements ShouldQueue
     }
 
     /**
-     * Where a file's bytes actually are on disk.
+     * Resolve a local readable path for the stored file, streaming from the configured
+     * filesystem disk to a temporary file when direct local path access is unavailable.
      *
-     * Read through the file's own disk rather than assumed to be the default,
-     * because a supporting file or a new version can be stored on another one. A
-     * disk that cannot be resolved yields an empty path, which the extractor
-     * reports as Needs Review rather than as a job failure.
+     * @return array{0: string, 1: bool} [absolutePath, isTemporaryFile]
      */
-    private function absolutePath(RecordFile $file): string
+    private function resolveReadablePath(RecordFile $file): array
     {
-        try {
-            return Storage::disk((string) $file->disk)->path((string) $file->path);
-        } catch (Throwable) {
-            return '';
+        $relativePath = (string) $file->path;
+        if ($relativePath === '') {
+            return ['', false];
         }
+
+        $configuredDisk = trim((string) $file->disk);
+        $defaultDisk = (string) config('filesystems.default', 'local');
+        $candidateDisks = array_values(array_unique(array_filter([
+            $configuredDisk !== '' ? $configuredDisk : $defaultDisk,
+            $defaultDisk,
+            'local',
+            'public',
+        ])));
+
+        foreach ($candidateDisks as $diskName) {
+            try {
+                $disk = Storage::disk($diskName);
+                $localPath = $disk->path($relativePath);
+                if (is_string($localPath) && $localPath !== '' && is_file($localPath) && is_readable($localPath)) {
+                    return [$localPath, false];
+                }
+            } catch (Throwable) {
+                // Non-local disk or unconfigured driver; try streaming fallback below.
+            }
+
+            try {
+                $disk = Storage::disk($diskName);
+                if ($disk->exists($relativePath)) {
+                    $stream = $disk->readStream($relativePath);
+                    if (is_resource($stream)) {
+                        $ext = preg_replace('/[^a-z0-9]/i', '', (string) $file->extension) ?: 'bin';
+                        $tempPath = sys_get_temp_dir().DIRECTORY_SEPARATOR.'ordo-intake-'.bin2hex(random_bytes(8)).'.'.$ext;
+                        $out = @fopen($tempPath, 'wb');
+                        if ($out !== false) {
+                            stream_copy_to_stream($stream, $out);
+                            fclose($out);
+                            fclose($stream);
+
+                            if (is_file($tempPath) && is_readable($tempPath)) {
+                                return [$tempPath, true];
+                            }
+                        } else {
+                            fclose($stream);
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return ['', false];
     }
 
     /**
@@ -215,7 +274,11 @@ class ProcessIntakeOcr implements ShouldQueue
     private function files(): Collection
     {
         return RecordFile::query()
-            ->where('tenant_id', $this->tenantId)
+            ->when(
+                $this->tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                fn ($q) => $q->where('tenant_id', $this->tenantId),
+            )
             ->where('company_id', $this->companyId)
             ->when(
                 $this->recordFileId !== null,
