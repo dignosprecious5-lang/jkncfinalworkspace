@@ -382,11 +382,17 @@ class TransmittalController extends Controller implements HasMiddleware
                     $recordUpload,
                     $rEntry['category'],
                     [
-                        'source' => 'record_management',
-                        'record_id' => (string) $record->id,
-                        'record_number' => (string) ($record->record_number ?: $record->document_reference),
-                        'subject' => (string) $record->title,
-                        'reference' => (string) ($record->external_reference_number ?: ($record->record_number ?: $record->document_reference)),
+                        'text' => $recordFile->ocr_text,
+                        'fields' => [
+                            'source' => 'record_management',
+                            'record_id' => (string) $record->id,
+                            'record_number' => (string) ($record->record_number ?: $record->document_reference),
+                            'subject' => (string) $record->title,
+                            'reference' => (string) ($record->external_reference_number ?: ($record->record_number ?: $record->document_reference)),
+                        ],
+                        'field_metadata' => [
+                            'subject' => ['source' => 'record_management', 'confidence' => 'high'],
+                        ],
                     ]
                 );
                 $storedDocuments[$docCursor++] = $document;
@@ -2267,7 +2273,7 @@ private function storeDocument(
             'ocr_text' => $ocrData['text'] ?? null,
             'extracted_data' => $ocrData === null
                 ? null
-                : array_merge($ocrData['fields'], ['_field_metadata' => $ocrData['field_metadata'] ?? []]),
+                : array_merge($ocrData['fields'] ?? [], ['_field_metadata' => $ocrData['field_metadata'] ?? []]),
         ]);
     } catch (\Throwable $exception) {
         // A lost commit acknowledgment can leave referenced rows behind.
