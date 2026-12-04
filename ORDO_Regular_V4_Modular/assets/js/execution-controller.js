@@ -291,22 +291,34 @@
           r(); renderTaskWorkspace();
         };
         document.getElementById("addTaskUpdate").onclick = async () => {
-          const context = findTaskContext(activeTaskId), input = document.getElementById("taskUpdateText"), fileInput = document.getElementById("taskUpdateFiles"), submissionType = document.getElementById("taskSubmissionType").value, text = input.value.trim(), files = [...fileInput.files];
-          if (!context || (!text && !files.length)) return alert("Enter an update, attach at least one file, or do both.");
-          const workspace = workspaceFor(context.task), at = new Date().toISOString(), updateId = `execution-update-${activeTaskId}-${Date.now()}`;
-          const fileRecords = await Promise.all(files.map(async (file, index) => ({ id: `execution-file-${activeTaskId}-${Date.now()}-${index}`, updateId, name: file.name, type: file.type || "File", size: file.size, dataUrl: await fileDataUrl(file), addedAt: at, addedBy: "Current User" })));
-          workspace.attachments.unshift(...fileRecords);
-          const timing = taskMetrics(context.task);
-          const reportToClient = submissionType === "client" || submissionType === "both";
-          workspace.updates.unshift({ id: updateId, text, files: fileRecords.map(({id,name,type,size,dataUrl}) => ({id,name,type,size,dataUrl})), user: ORDO_STATE.viewer || "Current User", at, submissionType, reportToClient, includeInWorkReport: true, source: "Execution Task Update", sowTaskId: context.task.id, acknowledgment: reportToClient ? { email:null, manual:null } : null, timing: { working: timing.working, paused: timing.paused,total: timing.total } });
-          if (reportToClient) {
-            context.task.report = true;
-            ORDO_STATE.clientReportCommunications ||= [];
-            const project = ORDO_STATE.projects.find((item) => item.id === ORDO_PROJECT_ID) || {};
-            ORDO_STATE.clientReportCommunications.unshift({ id: `CLIENT-UPDATE-${ORDO_PROJECT_ID}-${Date.now()}`, type: submissionType === "both" ? "Internal & Client Execution Update" : "Client Execution Update", updateId, taskId: context.task.id, taskTitle: context.task.title, streamTitle: context.stream.name, recipient: project.clientEmail || ORDO_STATE.clientContact?.email || "Client email on file", client: project.client || "Client", text, files: fileRecords.map((file) => ({...file})), sentAt: at, lastSentAt: at, status: "Sent to Client", attempts: 1, proofId: `REPORT-${ORDO_PROJECT_ID}-${Date.now()}` });
+          try {
+            const context = findTaskContext(activeTaskId), input = document.getElementById("taskUpdateText"), fileInput = document.getElementById("taskUpdateFiles"), submissionType = document.getElementById("taskSubmissionType").value, text = input.value.trim(), files = [...fileInput.files];
+            if (!context || (!text && !files.length)) return alert("Enter an update, attach at least one file, or do both.");
+            const workspace = workspaceFor(context.task), at = new Date().toISOString(), updateId = `execution-update-${activeTaskId}-${Date.now()}`;
+            const fileRecords = await Promise.all(files.map(async (file, index) => ({ id: `execution-file-${activeTaskId}-${Date.now()}-${index}`, updateId, name: file.name, type: file.type || "File", size: file.size, dataUrl: file.size <= 1500000 ? await fileDataUrl(file) : "", addedAt: at, addedBy: "Current User" })));
+            workspace.attachments.unshift(...fileRecords);
+            const fileMeta = fileRecords.map(({id,name,type,size}) => ({id,name,type,size}));
+            const timing = taskMetrics(context.task);
+            const reportToClient = submissionType === "client" || submissionType === "both";
+            workspace.updates.unshift({ id: updateId, text, files: fileMeta, user: ORDO_STATE.viewer || "Current User", at, submissionType, reportToClient, includeInWorkReport: true, source: "Execution Task Update", sowTaskId: context.task.id, acknowledgment: reportToClient ? { email:null, manual:null } : null, timing: { working: timing.working, paused: timing.paused,total: timing.total } });
+            if (reportToClient) {
+              context.task.report = true;
+              ORDO_STATE.clientReportCommunications ||= [];
+              const project = ORDO_STATE.projects.find((item) => item.id === ORDO_PROJECT_ID) || {};
+              ORDO_STATE.clientReportCommunications.unshift({ id: `CLIENT-UPDATE-${ORDO_PROJECT_ID}-${Date.now()}`, type: submissionType === "both" ? "Internal & Client Execution Update" : "Client Execution Update", updateId, taskId: context.task.id, taskTitle: context.task.title, streamTitle: context.stream.name, recipient: project.clientEmail || ORDO_STATE.clientContact?.email || "Client email on file", client: project.client || "Client", text, files: fileMeta, sentAt: at, lastSentAt: at, status: "Sent to Client", attempts: 1, proofId: `REPORT-${ORDO_PROJECT_ID}-${Date.now()}` });
+            }
+            ORDO.log(`Update added to execution task: ${context.task.title}`);
+            try {
+              ORDO.save();
+            } catch (storageError) {
+              fileRecords.forEach((rec) => { rec.dataUrl = ""; });
+              workspace.attachments.forEach((att) => { if (att.dataUrl && att.dataUrl.length > 200000) att.dataUrl = ""; });
+              ORDO.save();
+            }
+            input.value = ""; fileInput.value = ""; document.getElementById("taskSubmissionType").value = "internal"; renderTaskWorkspace();
+          } catch (error) {
+            alert(`Unable to submit update: ${error?.message || error}`);
           }
-          ORDO.log(`Update added to execution task: ${context.task.title}`);
-          ORDO.save(); input.value = ""; fileInput.value = ""; document.getElementById("taskSubmissionType").value = "internal"; renderTaskWorkspace();
         };
 
         function r() {

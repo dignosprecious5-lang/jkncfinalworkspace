@@ -653,11 +653,7 @@ class AdminDashboardController extends Controller
         return ProjectStart::query()
             ->with(['project.deal', 'project.company', 'project.contact'])
             ->whereHas('project', function ($query): void {
-                $query->where(function ($q) {
-                    $q->whereNull('metadata->is_shell')
-                        ->orWhere('metadata->is_shell', false)
-                        ->orWhere('metadata->is_shell', '!=', true);
-                });
+                $query->where(fn ($sub) => $sub->whereNull('metadata->is_shell')->orWhere('metadata->is_shell', '!=', true));
             })
             ->latest('updated_at')
             ->get()

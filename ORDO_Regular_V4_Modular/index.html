@@ -56,15 +56,23 @@
           </button>
           <div class="ops-children">
             <button class="child-row">Activities</button
-            ><button class="child-row">Regular</button
-            ><button class="child-row project-parent active">
+            ><button class="child-row project-parent active" onclick="const m=this.nextElementSibling;if(m){m.classList.toggle('open');}">
               Regular <span>⌄</span>
             </button>
             <div class="project-submenu open">
-              <a href="index.html" class="active">All Regular Services</a
-              ><a href="modules/for-me.html" class="">For Me</a
-              ><a href="modules/reports.html" class="">Reports</a
-              ><a href="modules/settings.html" class="">Settings</a>
+              <a href="/regular/index.html" class="active">All Regular Services</a
+              ><a href="/regular/modules/for-me.html" class="">For Me</a
+              ><a href="/regular/modules/reports.html" class="">Reports</a
+              ><a href="/regular/modules/settings.html" class="">Settings</a>
+            </div>
+            <button class="child-row project-parent " onclick="const m=this.nextElementSibling;if(m){m.classList.toggle('open');}">
+              Project <span>⌄</span>
+            </button>
+            <div class="project-submenu ">
+              <a href="/project/index.html" class="">All Projects</a
+              ><a href="/project/modules/for-me.html" class="">For Me</a
+              ><a href="/project/modules/reports.html" class="">Reports</a
+              ><a href="/project/modules/settings.html" class="">Settings</a>
             </div>
             <button class="child-row">Transmittal</button>
           </div>
@@ -94,7 +102,7 @@
                 Current ownership, lifecycle position, health, schedule, and completion status for each regular service.
               </p>
             </div>
-            <div class="registry-head-actions"><input class="field" id="q" placeholder="Search regular service, reference, business, or client..." /><button class="registry-menu-button" id="registryMenuButton" type="button" aria-label="Registry options" aria-expanded="false">•••</button><div class="registry-menu" id="registryMenu"><button type="button" id="exportRegistryExcel">Download Excel</button><button type="button" id="exportRegistryPdf">Download / Print PDF</button><div class="registry-menu-divider"></div><strong>Visible Columns</strong><div id="columnChooser" class="column-chooser"></div></div></div>
+            <div class="registry-head-actions"><input type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="field" id="q" placeholder="Search regular service, reference, business, or client..." /><button class="registry-menu-button" id="registryMenuButton" type="button" aria-label="Registry options" aria-expanded="false">•••</button><div class="registry-menu" id="registryMenu"><button type="button" id="exportRegistryExcel">Download Excel</button><button type="button" id="exportRegistryPdf">Download / Print PDF</button><div class="registry-menu-divider"></div><strong>Visible Columns</strong><div id="columnChooser" class="column-chooser"></div></div></div>
           </div>
           <div class="registry-filters"><label>From Date<input type="date" id="filterFrom"></label><label>To Date<input type="date" id="filterTo"></label><label>Current Stage<select id="filterStage"><option value="">All stages</option></select></label><label>Health<select id="filterHealth"><option value="">All health statuses</option></select></label><label>Progress<select id="filterProgress"><option value="">All progress</option><option value="not-started">Not started</option><option value="active">1%–99%</option><option value="completed">100% completed</option></select></label><label>Regular Lead<select id="filterLead"><option value="">All regular service leads</option></select></label><label>Lead Associate<select id="filterAssociate"><option value="">All lead associates</option></select></label><button class="btn" type="button" id="clearRegistryFilters">Clear Filters</button></div>
           <div class="registry-result-bar"><span id="registryResultCount">0 regular services</span><span id="activeRegistryFilter">All lifecycle stages</span></div>

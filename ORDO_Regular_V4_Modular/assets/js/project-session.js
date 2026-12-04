@@ -283,13 +283,6 @@
     db.projects = ORDO_STATE.projects;
     const row = db.projects.find((p) => p.id === project.id),
       tasks = ORDO_STATE.streams.flatMap((w) => w.tasks);
-    row.progress = tasks.length
-      ? Math.round(
-          (tasks.filter((t) => t.status === "Completed").length /
-            tasks.length) *
-            100,
-        )
-      : 0;
     row.stage = state.closed
       ? "Completed"
       : state.transmittal
@@ -303,12 +296,60 @@
               : state.workOrder?.status === "Completed"
                 ? "Plan"
                 : "Work Order";
+    const taskScore = tasks.length
+      ? tasks.reduce(
+          (sum, t) =>
+            sum +
+            (t.status === "Completed"
+              ? 1
+              : ["In Progress", "Pending Client"].includes(t.status)
+                ? 0.5
+                : 0),
+          0,
+        ) / tasks.length
+      : 0;
+    const stageBaseProgress = {
+      "Work Order": 5,
+      Plan: 18,
+      RSAT: 18,
+      Review: 32,
+      NTP: 45,
+      Execution: 50 + Math.round(taskScore * 35),
+      "RSAT Report": 88,
+      Delivery: 95,
+      Completed: 100,
+    };
+    row.progress = stageBaseProgress[row.stage] ?? Math.round(taskScore * 100);
     try {
       localStorage.setItem(KEY, JSON.stringify(db));
     } catch {
-      throw new Error(
-        "Changes could not be saved. Browser storage may be full or unavailable.",
-      );
+      // Trim large binary dataUrls across stored regular states so updates and attachment records always persist
+      for (const s of Object.values(db.states || {})) {
+        (s.streams || []).forEach((st) =>
+          (st.tasks || []).forEach((t) => {
+            (t.executionWorkspace?.attachments || []).forEach((att) => {
+              if (att.dataUrl) att.dataUrl = "";
+            });
+            (t.executionWorkspace?.updates || []).forEach((u) => {
+              (u.files || []).forEach((f) => {
+                if (f.dataUrl) f.dataUrl = "";
+              });
+            });
+          }),
+        );
+        (s.clientReportCommunications || []).forEach((c) => {
+          (c.files || []).forEach((f) => {
+            if (f.dataUrl) f.dataUrl = "";
+          });
+        });
+      }
+      try {
+        localStorage.setItem(KEY, JSON.stringify(db));
+      } catch {
+        throw new Error(
+          "Changes could not be saved. Browser storage may be full or unavailable.",
+        );
+      }
     }
   }
   window.ORDO_SAVE = persist;

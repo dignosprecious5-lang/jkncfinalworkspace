@@ -7,21 +7,21 @@
     <link rel="stylesheet" href="../assets/css/project-workspace.css" />
     <style>
       .report-task-record { margin:12px 0; padding:12px; border:1px solid #dce4f2; border-radius:9px; background:#fff; }
-      .report-task-record h4 { margin:0 0 4px; color:#203a7c; font-size:11px; }
-      .report-task-meta { color:#7a8599; font-size:8px; }
-      .report-task-record h5 { margin:12px 0 5px; color:#40506d; font-size:9px; text-transform:uppercase; letter-spacing:.4px; }
+      .report-task-record h4 { margin:0 0 4px; color:#203a7c; font-size: 13px; }
+      .report-task-meta { color:#7a8599; font-size: 12px; }
+      .report-task-record h5 { margin:12px 0 5px; color:#40506d; font-size: 12px; text-transform:uppercase; letter-spacing:.4px; }
       .report-task-record ul { margin:5px 0 0; padding-left:18px; }
       .report-task-record li { margin:5px 0; line-height:1.45; }
       .report-empty { color:#8a94a7; font-style:italic; }
       .client-report-history { display:grid; gap:9px; }
       .client-report-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:14px; padding:12px 13px; border:1px solid #dce4f2; border-radius:9px; background:#fff; }
-      .client-report-entry h4 { margin:0 0 4px; color:#203a7c; font-size:10px; }
-      .client-report-entry p { margin:7px 0 0; color:#4d5b73; font-size:8px; line-height:1.5; }
-      .delivery-proof { display:flex; flex-wrap:wrap; gap:5px 12px; color:#7a8599; font-size:7px; }
+      .client-report-entry h4 { margin:0 0 4px; color:#203a7c; font-size: 13px; }
+      .client-report-entry p { margin:7px 0 0; color:#4d5b73; font-size: 12px; line-height:1.5; }
+      .delivery-proof { display:flex; flex-wrap:wrap; gap:5px 12px; color:#7a8599; font-size: 12px; }
       .delivery-status { color:#277653; font-weight:800; }
       .report-summary { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; margin:12px 0; }
       .report-summary-card { padding:12px; border:1px solid #dce4f2; border-radius:10px; background:linear-gradient(145deg,#fff,#f6f8fc); }
-      .report-summary-card span { display:block; color:#8791a4; font-size:7px; font-weight:800; letter-spacing:.45px; text-transform:uppercase; }
+      .report-summary-card span { display:block; color:#8791a4; font-size: 12px; font-weight:800; letter-spacing:.45px; text-transform:uppercase; }
       .report-summary-card strong { display:block; margin-top:5px; color:#203a7c; font-size:17px; }
       .report-document { border:1px solid #d8dfeb; background:#fff; box-shadow:0 12px 28px rgba(33,51,91,.08); }
       .report-dochead { display:flex; justify-content:space-between; align-items:flex-start; padding:22px 26px 18px; border-bottom:5px solid #203a7c; }
@@ -30,17 +30,17 @@
       .report-doctitle h1 { margin:0; font-family:Georgia,serif; font-size:23px; letter-spacing:1px; }
       .report-doctitle small { color:#667085; }
       .report-docmeta { display:grid; grid-template-columns:150px 1fr 130px 1fr; gap:0; border-bottom:1px solid #d8dfeb; }
-      .report-docmeta > div { padding:8px 10px; border-right:1px solid #e2e7ef; border-bottom:1px solid #e2e7ef; font-size:8px; }
+      .report-docmeta > div { padding:8px 10px; border-right:1px solid #e2e7ef; border-bottom:1px solid #e2e7ef; font-size: 12px; }
       .report-docmeta .value { color:#243a73; font-weight:700; }
       .project-info-heading { padding:13px 18px 9px; border-bottom:1px solid #d8dfeb; }
-      .project-info-heading strong { display:block; color:#203a7c; font-family:Georgia,serif; font-size:12px; }
-      .project-info-heading span { display:block; margin-top:3px; color:#7b879b; font-size:8px; }
+      .project-info-heading strong { display:block; color:#203a7c; font-family:Georgia,serif; font-size: 14px; }
+      .project-info-heading span { display:block; margin-top:3px; color:#7b879b; font-size: 12px; }
       .report-body { padding:18px 22px 24px; }
-      .report-scope-title { margin:0; padding:8px 12px; background:#203a7c; color:#fff; font-family:Georgia,serif; font-size:11px; font-weight:700; text-align:center; }
+      .report-scope-title { margin:0; padding:8px 12px; background:#203a7c; color:#fff; font-family:Georgia,serif; font-size: 13px; font-weight:700; text-align:center; }
       .report-table-wrap { overflow:auto; border:1px solid #cfd7e5; border-top:0; }
       .report-table { width:100%; min-width:900px; border-collapse:collapse; table-layout:fixed; }
-      .report-table th { padding:8px 6px; background:#f0f3f9; color:#46546d; border:1px solid #d8dfeb; font-size:7px; text-transform:uppercase; letter-spacing:.25px; text-align:left; }
-      .report-table td { padding:8px 6px; border:1px solid #e0e5ed; color:#46546d; font-size:8px; vertical-align:top; line-height:1.4; }
+      .report-table th { padding:8px 6px; background:#f0f3f9; color:#46546d; border:1px solid #d8dfeb; font-size: 12px; text-transform:uppercase; letter-spacing:.25px; text-align:left; }
+      .report-table td { padding:8px 6px; border:1px solid #e0e5ed; color:#46546d; font-size: 12px; vertical-align:top; line-height:1.4; }
       .report-table tr.main-task td { background:#f7f9fd; font-weight:700; color:#243a73; }
       .report-update-btn { width:100%; padding:6px 8px; border:1px solid #bfcceb; border-radius:7px; background:#f2f6ff; color:#25499a; font:700 8px inherit; cursor:pointer; }
       .report-update-btn:hover { background:#e8efff; }
@@ -58,12 +58,12 @@
       .report-modal.open { display:flex; }
       .report-modal-card { width:min(820px,96vw); max-height:85vh; overflow:hidden; border-radius:14px; background:#fff; box-shadow:0 22px 60px rgba(15,26,50,.3); display:flex; flex-direction:column; }
       .report-modal-head { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; padding:16px 18px; border-bottom:1px solid #dce3ef; }
-      .report-modal-head h3 { margin:0; color:#203a7c; font-size:13px; }
+      .report-modal-head h3 { margin:0; color:#203a7c; font-size: 15px; }
       .report-modal-body { padding:14px 18px 18px; overflow:auto; display:grid; gap:10px; }
       .report-update-card { padding:12px; border:1px solid #dce4f2; border-radius:9px; background:#fafbfe; }
       .report-update-card p { margin:6px 0; color:#43516a; line-height:1.55; }
-      .report-section-label { margin:14px 0 8px; color:#203a7c; font-size:9px; font-weight:800; letter-spacing:.45px; text-transform:uppercase; }
-      .report-summary-label { margin:10px 0 6px; color:#53627b; font-size:8px; font-weight:800; letter-spacing:.35px; text-transform:uppercase; }
+      .report-section-label { margin:14px 0 8px; color:#203a7c; font-size: 12px; font-weight:800; letter-spacing:.45px; text-transform:uppercase; }
+      .report-summary-label { margin:10px 0 6px; color:#53627b; font-size: 12px; font-weight:800; letter-spacing:.35px; text-transform:uppercase; }
       @media (max-width:700px) { .client-report-entry { grid-template-columns:1fr; } }
       @media (max-width:1050px) { .report-summary { grid-template-columns:repeat(3,minmax(0,1fr)); } .report-docmeta { grid-template-columns:130px 1fr; } }
       @media (max-width:700px) { .report-coverage-row { grid-template-columns:1fr 1fr; } .report-coverage-row > div:first-child { grid-column:1/-1; } }
@@ -297,27 +297,37 @@
           const records = ORDO_STATE.clientReportCommunications;
           return records;
         }
+        function reportsForTasks(tasks) {
+          const taskIds=new Set(tasks.map((task)=>String(task.id)));
+          const updateIds=new Set(tasks.flatMap((task)=>clientUpdatesFor(task).map((update)=>String(update.id))));
+          return (ORDO_STATE.clientReportCommunications||[]).filter((entry)=>taskIds.has(String(entry.taskId))||updateIds.has(String(entry.updateId))).sort((a,b)=>new Date(b.sentAt)-new Date(a.sentAt));
+        }
+        function attachmentDataUrl(fileId) {
+          for (const {task} of reportTasks()) {
+            const match = (task.executionWorkspace?.attachments || []).find((a) => String(a.id) === String(fileId));
+            if (match?.dataUrl) return match.dataUrl;
+          }
+          return "";
+        }
         function r() {
           const allTasks = reportTasks();
           const summaryFor=(streams)=>{const children=streams.flatMap((stream)=>(stream.tasks||[]).map((task)=>({task,stream}))),count=(status)=>children.filter(({task})=>reportStatus(task.status)===status).length;return [["Main Tasks",streams.length],["Child Tasks",children.length],["Done",count("Done")],["In Progress",count("In Progress")],["On Hold",count("On Hold")]].map(([label,value])=>`<div class="report-summary-card"><span>${label}</span><strong>${value}</strong></div>`).join("");};
           document.getElementById("reportSummary").innerHTML=summaryFor(ORDO_STATE.streams||[]);
           document.getElementById("outScopeReportSummary").innerHTML=summaryFor(approvedOutScopeStreams());
           const renderRows=(collection,prefix)=>{const rows=[];collection.forEach((stream,streamIndex)=>{
-            const streamUpdates=stream.tasks.flatMap(clientUpdatesFor),status=streamStatus(stream);
+            const streamUpdates=reportsForTasks(stream.tasks||[]),status=streamStatus(stream);
             rows.push(`<tr class="main-task"><td>${prefix}${streamIndex+1}</td><td>${ORDO.esc(stream.name)}</td><td>Main RSAT task / workstream</td><td><span class="report-role">${ORDO.esc(responsibilityText(stream))}</span></td><td>${ORDO.esc(assignedText(stream,"Regular Manager"))}</td><td><button class="report-update-btn" data-stream-scope="${prefix?"out":"within"}" data-stream-index="${streamIndex}">${streamUpdates.length} update${streamUpdates.length===1?"":"s"}</button></td><td><span class="report-status ${statusClass(status)}">${ORDO.esc(reportStatus(status))}</span></td></tr>`);
-            stream.tasks.forEach((task,taskIndex)=>{const updates=clientUpdatesFor(task),status=task.status||"Not Started";rows.push(`<tr class="report-coverage-row"><td>${prefix}${streamIndex+1}.${taskIndex+1}</td><td>↳ ${ORDO.esc(stream.name)}</td><td>${ORDO.esc(task.title)}</td><td><span class="report-role">${ORDO.esc(responsibilityText(task))}</span></td><td>${ORDO.esc(assignedText(task))}</td><td><button class="report-update-btn" data-task-id="${ORDO.esc(task.id)}">${updates.length} update${updates.length===1?"":"s"}</button></td><td><span class="report-status ${statusClass(status)}">${ORDO.esc(reportStatus(status))}</span></td></tr>`);});
+            (stream.tasks||[]).forEach((task,taskIndex)=>{const updates=reportsForTasks([task]),status=task.status||"Not Started";rows.push(`<tr class="report-coverage-row"><td>${prefix}${streamIndex+1}.${taskIndex+1}</td><td>↳ ${ORDO.esc(stream.name)}</td><td>${ORDO.esc(task.title)}</td><td><span class="report-role">${ORDO.esc(responsibilityText(task))}</span></td><td>${ORDO.esc(assignedText(task))}</td><td><button class="report-update-btn" data-task-id="${ORDO.esc(task.id)}">${updates.length} update${updates.length===1?"":"s"}</button></td><td><span class="report-status ${statusClass(status)}">${ORDO.esc(reportStatus(status))}</span></td></tr>`);});
           });return rows.join("");};
           document.getElementById("items").innerHTML=renderRows(ORDO_STATE.streams||[],"")||'<tr><td colspan="7" class="report-empty">No approved Within Scope tasks are available.</td></tr>';
           document.getElementById("outScopeItems").innerHTML=renderRows(approvedOutScopeStreams(),"OOS-")||'<tr><td colspan="7" class="report-empty">No approved Out of Scope tasks are recorded.</td></tr>';
           renderClientReportHistory();
         }
         function openUpdates(title, tasks) {
-          const taskIds=new Set(tasks.map((task)=>String(task.id)));
-          const updateIds=new Set(tasks.flatMap((task)=>clientUpdatesFor(task).map((update)=>String(update.id))));
-          const reports=(ORDO_STATE.clientReportCommunications||[]).filter((entry)=>taskIds.has(String(entry.taskId))||updateIds.has(String(entry.updateId))).sort((a,b)=>new Date(b.sentAt)-new Date(a.sentAt));
+          const reports = reportsForTasks(tasks);
           document.getElementById("updatesModalTitle").textContent=title;
           document.getElementById("updatesModalMeta").textContent=`${reports.length} client report${reports.length===1?"":"s"} recorded for this RSAT item`;
-          document.getElementById("updatesModalBody").innerHTML=reports.length?reports.map((entry)=>`<article class="client-report-entry"><div><h4>${ORDO.esc(entry.type)} — ${ORDO.esc(entry.taskTitle||title)}</h4><div class="delivery-proof"><span class="delivery-status">${ORDO.esc(entry.status)}</span><span>To: ${ORDO.esc(entry.recipient)}</span><span>Originally sent: ${new Date(entry.sentAt).toLocaleString()}</span><span>Last sent: ${new Date(entry.lastSentAt||entry.sentAt).toLocaleString()}</span><span>Attempts: ${Number(entry.attempts||1)}</span><span>Proof ID: ${ORDO.esc(entry.proofId)}</span></div>${entry.text?`<p>${ORDO.esc(entry.text)}</p>`:""}${entry.files?.length?`<p><strong>Attachments:</strong> ${entry.files.map((file)=>ORDO.esc(file.name)).join(", ")}</p>`:""}</div><button class="btn resend-client-report" type="button" data-report-id="${ORDO.esc(entry.id)}">Resend to Client</button></article>`).join(""):'<p class="report-empty">No updates have been sent to the client for this item.</p>';
+          document.getElementById("updatesModalBody").innerHTML=reports.length?reports.map((entry)=>`<article class="client-report-entry"><div><h4>${ORDO.esc(entry.type)} — ${ORDO.esc(entry.taskTitle||title)}</h4><div class="delivery-proof"><span class="delivery-status">${ORDO.esc(entry.status)}</span><span>To: ${ORDO.esc(entry.recipient)}</span><span>Originally sent: ${new Date(entry.sentAt).toLocaleString()}</span><span>Last sent: ${new Date(entry.lastSentAt||entry.sentAt).toLocaleString()}</span><span>Attempts: ${Number(entry.attempts||1)}</span><span>Proof ID: ${ORDO.esc(entry.proofId)}</span></div>${entry.text?`<p>${ORDO.esc(entry.text)}</p>`:""}${entry.files?.length?`<p><strong>Attachments:</strong> ${entry.files.map((file)=>`<button type="button" class="report-attachment-link" data-file-id="${ORDO.esc(file.id||"")}" data-file-name="${ORDO.esc(file.name||"file")}" style="background:none;border:0;padding:0;color:#2554c7;text-decoration:underline;cursor:pointer;font:inherit;">${ORDO.esc(file.name)}</button>`).join(", ")}</p>`:""}</div><button class="btn resend-client-report" type="button" data-report-id="${ORDO.esc(entry.id)}">Resend to Client</button></article>`).join(""):'<p class="report-empty">No updates have been sent to the client for this item.</p>';
           document.getElementById("updatesModal").classList.add("open");
         }
         const updateClick=(event)=>{const button=event.target.closest(".report-update-btn");if(!button)return;if(button.dataset.taskId){const found=reportTasks().find(({task})=>String(task.id)===button.dataset.taskId);if(found)openUpdates(found.task.title,[found.task]);return;}const collection=button.dataset.streamScope==="out"?approvedOutScopeStreams():(ORDO_STATE.streams||[]),stream=collection[Number(button.dataset.streamIndex)];if(stream)openUpdates(stream.name,stream.tasks);};
@@ -326,6 +336,22 @@
         document.getElementById("closeUpdatesModal").onclick=()=>document.getElementById("updatesModal").classList.remove("open");
         document.getElementById("updatesModal").onclick=(event)=>{if(event.target.id==="updatesModal")event.currentTarget.classList.remove("open");};
         document.getElementById("updatesModalBody").onclick = (event) => {
+          const attBtn = event.target.closest(".report-attachment-link");
+          if (attBtn) {
+            const url = attachmentDataUrl(attBtn.dataset.fileId);
+            if (url) {
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = attBtn.dataset.fileName || "attachment";
+              a.target = "_blank";
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+            } else {
+              location.href = `attachment.html?project=${ORDO_PROJECT_ID}`;
+            }
+            return;
+          }
           const button = event.target.closest(".resend-client-report");
           if (!button) return;
           const entry = ORDO_STATE.clientReportCommunications.find((item) => item.id === button.dataset.reportId);

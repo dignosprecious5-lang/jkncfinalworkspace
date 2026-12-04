@@ -23,13 +23,9 @@
 body {
   margin: 0;
   background: var(--bg);
-  font-family:
-    Inter,
-    Segoe UI,
-    Arial,
-    sans-serif;
+  font-family: "Segoe UI", Inter, system-ui, -apple-system, Roboto, Arial, sans-serif; line-height: 1.5;
   color: var(--text);
-  font-size: 13px;
+  font-size: 15px;
 }
 button,
 input,
@@ -78,7 +74,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 7px;
+  font-size: 12px;
   color: #4e69c5;
 }
 .searchwrap {
@@ -158,7 +154,7 @@ button {
   padding: 15px 16px;
   margin-bottom: 14px;
   box-shadow: var(--shadow);
-  font-size: 11px;
+  font-size: 13px;
 }
 .workspace-head {
   background: #fff;
@@ -175,7 +171,7 @@ button {
   gap: 18px;
 }
 .eyebrow {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 2px;
   color: #76839a;
   font-weight: 800;
@@ -186,7 +182,7 @@ button {
   margin: 10px 0 6px;
 }
 .refline {
-  font-size: 10px;
+  font-size: 13px;
   color: #7a8495;
 }
 .chips {
@@ -201,7 +197,7 @@ button {
   padding: 9px 13px;
   background: #fff;
   color: #59667a;
-  font-size: 9px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .chip strong {
@@ -228,7 +224,7 @@ button {
   flex: 1 1 auto;
   min-width: auto;
   padding-inline: 7px;
-  font-size: 8px;
+  font-size: 12px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -236,7 +232,7 @@ button {
   border-radius: 10px;
   background: transparent;
   color: #52627a;
-  font-size: 10px;
+  font-size: 13px;
   letter-spacing: 0.5px;
   font-weight: 700;
   line-height: 1.2;
@@ -289,7 +285,7 @@ button {
   display: flex;
   gap: 32px;
   flex-wrap: wrap;
-  font-size: 10px;
+  font-size: 13px;
   color: #6b7280;
 }
 .relations a {
@@ -311,10 +307,10 @@ button {
   margin-bottom: 9px;
 }
 .life-title strong {
-  font-size: 11px;
+  font-size: 13px;
 }
 .life-title span {
-  font-size: 9px;
+  font-size: 12px;
   color: #8a94a5;
 }
 .life {
@@ -342,7 +338,7 @@ button {
   color: #26354f;
 }
 .stage small {
-  font-size: 7px;
+  font-size: 12px;
 }
 .stage.done {
   background: #f1faf5;
@@ -375,7 +371,7 @@ button {
 }
 .side-title {
   padding: 16px 14px 8px;
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 1px;
   color: #65738a;
@@ -386,7 +382,7 @@ button {
 }
 .side-section h4 {
   margin: 0 0 9px;
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 1px;
   color: #8d98aa;
 }
@@ -395,7 +391,7 @@ button {
   border-radius: 22px;
   padding: 9px 11px;
   margin-bottom: 7px;
-  font-size: 9px;
+  font-size: 12px;
   color: #536176;
   background: #fff;
 }
@@ -417,7 +413,7 @@ button {
   color: #24324b;
 }
 .timer-state {
-  font-size: 7px;
+  font-size: 12px;
   border-radius: 999px;
   padding: 3px 6px;
   background: #f1f3f6;
@@ -442,7 +438,7 @@ button {
   border: 1px solid #dbe2ed;
   border-radius: 6px;
   background: #fff;
-  font-size: 8px;
+  font-size: 12px;
 }
 .tbtn.start {
   background: #edf9f2;
@@ -466,7 +462,7 @@ button {
   background: #fff;
   color: #44526a;
   margin-bottom: 7px;
-  font-size: 9px;
+  font-size: 12px;
   text-align: left;
   padding: 0 10px;
 }
@@ -514,7 +510,7 @@ button {
   margin: 0;
 }
 .doctitle small {
-  font-size: 8px;
+  font-size: 12px;
   color: #748094;
 }
 .docmeta {
@@ -522,7 +518,7 @@ button {
   grid-template-columns: 140px 1fr 130px 1fr;
   gap: 8px 14px;
   align-items: center;
-  font-size: 10px;
+  font-size: 13px;
   margin-bottom: 15px;
 }
 .docmeta .line {
@@ -553,7 +549,7 @@ button {
 .scope-table td {
   border: 1px solid #707887;
   padding: 5px 6px;
-  font-size: 8px;
+  font-size: 12px;
   vertical-align: middle;
 }
 .scope-table th {
@@ -565,7 +561,7 @@ button {
   width: 100%;
   border: 0;
   background: transparent;
-  font-size: 8px;
+  font-size: 12px;
   font-family: inherit;
 }
 .task-actions {
@@ -580,7 +576,7 @@ button {
   border: 1px solid #d9dfe9;
   background: #fff;
   border-radius: 5px;
-  font-size: 8px;
+  font-size: 12px;
 }
 .mini.start {
   color: #27835c;
@@ -605,7 +601,7 @@ button {
   box-shadow: var(--shadow);
 }
 .dashkpi label {
-  font-size: 8px;
+  font-size: 12px;
   color: #7b8495;
   font-weight: 800;
   text-transform: uppercase;
@@ -617,7 +613,7 @@ button {
   margin-top: 6px;
 }
 .dashkpi small {
-  font-size: 8px;
+  font-size: 12px;
   color: #96a0af;
 }
 .card {
@@ -636,7 +632,7 @@ button {
   gap: 10px;
 }
 .cardhead strong {
-  font-size: 11px;
+  font-size: 13px;
 }
 .cardbody {
   padding: 14px;
@@ -668,10 +664,10 @@ button {
 }
 .ititle {
   font-weight: 700;
-  font-size: 10px;
+  font-size: 13px;
 }
 .imeta {
-  font-size: 8px;
+  font-size: 12px;
   color: #98a2b3;
   margin-top: 3px;
 }
@@ -679,7 +675,7 @@ button {
   display: inline-flex;
   padding: 4px 7px;
   border-radius: 999px;
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 700;
   background: #f2f4f7;
   color: #667085;
@@ -717,7 +713,7 @@ button {
   background: #fff;
   color: #44526a;
   padding: 0 10px;
-  font-size: 9px;
+  font-size: 12px;
 }
 .btn.primary {
   background: #294998;
@@ -748,7 +744,7 @@ button {
   border-bottom: 1px solid var(--line);
 }
 .wshead strong {
-  font-size: 10px;
+  font-size: 13px;
 }
 .taskrow {
   display: grid;
@@ -762,7 +758,7 @@ button {
 }
 .taskcell {
   padding: 7px 9px;
-  font-size: 8px;
+  font-size: 12px;
 }
 .taskname {
   font-weight: 700;
@@ -783,7 +779,7 @@ button {
   margin-bottom: 9px;
 }
 .form-group label {
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
   color: #667085;
 }
@@ -793,7 +789,7 @@ button {
   border: 1px solid #dfe5ee;
   border-radius: 7px;
   padding: 8px;
-  font-size: 9px;
+  font-size: 12px;
 }
 .form-group textarea {
   min-height: 72px;
@@ -815,13 +811,13 @@ button {
   text-align: center;
 }
 .preview h3 {
-  font-size: 12px;
+  font-size: 14px;
   border-bottom: 1px solid #ccd3df;
   padding-bottom: 5px;
 }
 .preview p,
 .preview li {
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.45;
 }
 .checkline {
@@ -958,7 +954,7 @@ button {
 /* Project Work Order accountability */
 .wo-stack { display:grid; gap:12px; }
 .wo-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-.wo-field { display:grid; gap:5px; color:var(--muted); font-size:8px; font-weight:700; }
+.wo-field { display:grid; gap:5px; color:var(--muted); font-size: 12px; font-weight:700; }
 .wo-field.span-2 { grid-column:span 2; }
 .wo-field.span-4 { grid-column:1/-1; }
 .wo-field input,.wo-field select,.wo-field textarea,.wo-table select,.wo-table input { width:100%; min-height:34px; border:1px solid #dce3ed; border-radius:7px; background:#fff; color:var(--text); padding:7px 9px; font:inherit; }
@@ -967,7 +963,7 @@ button {
 .wo-source-link { color:var(--navy); text-decoration:none; font-weight:800; }
 .wo-table-wrap { overflow:auto; }
 .wo-table { width:100%; min-width:820px; border-collapse:collapse; }
-.wo-table th,.wo-table td { border-bottom:1px solid var(--line); padding:8px; text-align:left; vertical-align:top; font-size:8px; }
+.wo-table th,.wo-table td { border-bottom:1px solid var(--line); padding:8px; text-align:left; vertical-align:top; font-size: 12px; }
 .wo-table th { background:#f7f9fc; color:var(--soft); letter-spacing:.5px; }
 .wo-table tbody tr:nth-child(odd) { background:#f8faff; }
 .wo-table tbody tr:nth-child(even) { background:#eef3fb; }
@@ -1010,14 +1006,14 @@ button {
 .wo-table .wo-status { min-width:110px; font-weight:800; color:var(--muted); }
 .wo-table .wo-remove { border:0; background:transparent; color:#a33d3d; cursor:pointer; }
 .wo-footer { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:10px; }
-.wo-note { margin:0; color:var(--soft); font-size:8px; }
+.wo-note { margin:0; color:var(--soft); font-size: 12px; }
 .wo-banner { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:11px 13px; border:1px solid #dbe4f2; border-radius:8px; background:#f3f6fc; }
 .wo-banner strong { color:var(--navy); }
-.wo-banner span { color:var(--muted); font-size:8px; }
+.wo-banner span { color:var(--muted); font-size: 12px; }
 .stage-status-value.for-review,.stage-status-value.for-approval,.stage-status-value.awaiting-acknowledgment { border-color:#e2d1a7; background:#fff9ec; color:#8a651e; }
 .stage-waiting { margin-top:8px; padding:8px 9px; border:1px solid #f0d49b; border-radius:7px; background:#fff9ec; }
-.stage-waiting span,.stage-waiting small { display:block; color:#8a651e; font-size:7px; }
-.stage-waiting strong { display:block; margin:3px 0; color:#714d08; font-size:9px; }
+.stage-waiting span,.stage-waiting small { display:block; color:#8a651e; font-size: 12px; }
+.stage-waiting strong { display:block; margin:3px 0; color:#714d08; font-size: 12px; }
 @media (max-width:900px){.wo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wo-field.span-4{grid-column:1/-1}}
 @media (max-width:560px){.wo-grid{grid-template-columns:1fr}.wo-field.span-2,.wo-field.span-4{grid-column:auto}.wo-footer,.wo-banner{align-items:stretch;flex-direction:column}}
 .hidden {
@@ -1028,7 +1024,7 @@ button {
   background: #f7f9ff;
   padding: 10px 12px;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 13px;
 }
 .quick-link {
   display: flex !important;
@@ -1106,7 +1102,7 @@ button:focus-visible {
 .life-progress strong {
   min-width: 132px;
   color: var(--navy);
-  font-size: 8px;
+  font-size: 12px;
   text-align: right;
   white-space: nowrap;
 }
@@ -1154,14 +1150,14 @@ button:focus-visible {
   box-shadow: none !important;
   color: #26354f !important;
   display: block !important;
-  font-size: 13px !important;
+  font-size: 15px !important;
   font-weight: 800 !important;
   line-height: 1.2;
 }
 .life .stage small {
   max-width: none !important;
   color: #738095 !important;
-  font-size: 8px !important;
+  font-size: 12px !important;
   line-height: 1.2;
   font-weight: 400 !important;
 }
@@ -1385,7 +1381,7 @@ button:focus-visible {
   border: 0 !important;
   background: transparent !important;
   color: #65738a !important;
-  font-size: 9px !important;
+  font-size: 12px !important;
   font-weight: 800 !important;
   line-height: 1.2;
 }
@@ -1393,13 +1389,13 @@ button:focus-visible {
   display: block;
   max-width: 88px !important;
   color: #7f8a9b !important;
-  font-size: 8px !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
   line-height: 1.25;
 }
 .life .stage-copy em {
   color: var(--navy);
-  font-size: 7px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 800;
   letter-spacing: 0.5px;
@@ -1427,7 +1423,7 @@ button:focus-visible {
 }
 .life-status-kicker {
   color: var(--soft);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 1px;
 }
@@ -1440,7 +1436,7 @@ button:focus-visible {
 .life-status > b {
   margin-top: 4px;
   color: var(--navy);
-  font-size: 10px;
+  font-size: 13px;
 }
 .life-status dl {
   display: grid;
@@ -1457,7 +1453,7 @@ button:focus-visible {
 .life-status dt,
 .life-status dd {
   margin: 0;
-  font-size: 8px;
+  font-size: 12px;
 }
 .life-status dt {
   color: var(--soft);
@@ -1479,7 +1475,7 @@ button:focus-visible {
     min-width: 64px !important;
   }
   .life .stage-copy small {
-    font-size: 7px !important;
+    font-size: 12px !important;
   }
 }
 @media (max-width: 700px) {
@@ -1557,7 +1553,7 @@ button:focus-visible {
 .ptab {
   min-width: 0 !important;
   padding: 0 6px !important;
-  font-size: 8px !important;
+  font-size: 12px !important;
 }
 .ptab:first-child {
   min-width: 0 !important;
@@ -1619,7 +1615,7 @@ button:focus-visible {
 .stage-selected span,
 .stage-management-panel h4 {
   color: var(--soft);
-  font-size: 7px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.9px;
 }
@@ -1633,7 +1629,7 @@ button:focus-visible {
   border-radius: 6px;
   background: #fff;
   color: var(--navy);
-  font-size: 8px;
+  font-size: 12px;
   padding: 5px 7px;
 }
 .stage-management-panel section {
@@ -1648,7 +1644,7 @@ button:focus-visible {
   padding: 7px 8px;
   background: #fff;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 800;
 }
 .stage-status-value.in-progress {
@@ -1689,7 +1685,7 @@ button:focus-visible {
 }
 .stage-total span {
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
 }
 .stage-total strong {
@@ -1707,7 +1703,7 @@ button:focus-visible {
 .stage-handling dt,
 .stage-handling dd {
   margin: 0;
-  font-size: 7px;
+  font-size: 12px;
 }
 .stage-handling dt {
   color: var(--soft);
@@ -1715,7 +1711,7 @@ button:focus-visible {
 .stage-handling dd {
 .stage-handling dd {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-  font-size: 9px;
+  font-size: 12px;
 }
   color: var(--muted);
   font-weight: 700;
@@ -1743,7 +1739,7 @@ button:focus-visible {
   gap:8px;
   padding:7px 0;
   color:var(--muted);
-  font-size:8px;
+  font-size: 12px;
 }
 .stage-specific-controls .autosave-dot {
   display:inline-block;
@@ -1759,7 +1755,7 @@ button:focus-visible {
   border-radius:7px;
   background:#f8fafc;
   color:var(--soft);
-  font-size:8px;
+  font-size: 12px;
   line-height:1.45;
 }
 .stage-specific-controls .secondary-action {
@@ -1769,14 +1765,14 @@ button:focus-visible {
 }
 .stage-specific-controls .action-state {
   color:var(--soft);
-  font-size:7px;
+  font-size: 12px;
 }
 .sidecard .planning-total {
   margin-top:7px;
   padding-top:7px;
   border-top:1px solid #e8edf4;
   color:var(--muted);
-  font-size:8px;
+  font-size: 12px;
 }
 .sidecard .statuspill.draft { background:#eef3ff; border-color:#dbe4fb; color:#3158e6; }
 .sidecard .statuspill.review { background:#fff7e8; border-color:#f0dfba; color:#9f6816; }
@@ -1797,7 +1793,7 @@ button:focus-visible {
 }
 .sidecard .wo-stage-facts span,
 .sidecard .wo-stage-facts strong {
-  font-size:7px;
+  font-size: 12px;
   line-height:1.35;
 }
 .sidecard .wo-stage-facts span { color:var(--soft); }
@@ -1809,7 +1805,7 @@ button:focus-visible {
   gap:8px;
   padding:7px 0;
   color:var(--muted);
-  font-size:8px;
+  font-size: 12px;
 }
 .sidecard > .side-section .autosave-dot {
   display:inline-block;
@@ -1826,7 +1822,7 @@ button:focus-visible {
   border-radius:7px;
   background:#f8fafc;
   color:var(--soft);
-  font-size:8px;
+  font-size: 12px;
   line-height:1.45;
 }
 .sidecard > .side-section .secondary-action {
@@ -1834,21 +1830,21 @@ button:focus-visible {
   align-items:center;
   justify-content:space-between;
 }
-.sidecard > .side-section .action-state { color:var(--soft); font-size:7px; }
+.sidecard > .side-section .action-state { color:var(--soft); font-size: 12px; }
 .sidecard .timer-card .tbtn:disabled { opacity:.42; cursor:not-allowed; }
 .wo-management { padding:0 15px 15px; }
 .wo-management section { padding-top:20px; }
-.wo-management h4 { margin-bottom:12px; font-size:8px; letter-spacing:1px; }
-.wo-management .stage-status-value { min-height:48px; display:flex; align-items:center; padding:10px 12px; border-width:1px; border-radius:8px; font-size:10px; }
+.wo-management h4 { margin-bottom:12px; font-size: 12px; letter-spacing:1px; }
+.wo-management .stage-status-value { min-height:48px; display:flex; align-items:center; padding:10px 12px; border-width:1px; border-radius:8px; font-size: 13px; }
 .wo-management .stage-total { min-height:64px; margin-bottom:14px; padding:12px; border-radius:8px; }
-.wo-management .stage-total span { font-size:8px; line-height:1.3; }
+.wo-management .stage-total span { font-size: 12px; line-height:1.3; }
 .wo-management .stage-total strong { font-size:17px; }
 .wo-management .stage-handling { gap:8px; }
-.wo-management .stage-handling dt { font-size:8px; }
-.wo-management .stage-handling dd { font-size:8px; }
+.wo-management .stage-handling dt { font-size: 12px; }
+.wo-management .stage-handling dd { font-size: 12px; }
 .wo-management .stage-controls { gap:7px; }
-.wo-management .stage-control { display:flex; align-items:center; width:100%; min-height:42px; border-radius:8px; padding:9px 11px; font-size:9px; text-decoration:none; }
-.wo-management .workflow-note { margin-top:8px; padding:8px; border:1px solid #e5eaf2; border-radius:7px; background:#f8fafc; color:var(--soft); font-size:7px; line-height:1.4; }
+.wo-management .stage-control { display:flex; align-items:center; width:100%; min-height:42px; border-radius:8px; padding:9px 11px; font-size: 12px; text-decoration:none; }
+.wo-management .workflow-note { margin-top:8px; padding:8px; border:1px solid #e5eaf2; border-radius:7px; background:#f8fafc; color:var(--soft); font-size: 12px; line-height:1.4; }
 .sow-policy-locked { opacity:.55; pointer-events:none; filter:grayscale(.15); }
 .sidecard .dedicated-stage-status { min-height:42px; display:flex; align-items:center; margin-bottom:10px; padding:9px 11px; border-radius:8px; }
 .sidecard .dedicated-stage-total { min-height:58px; margin:0 0 10px; padding:10px 11px; border-radius:8px; }
@@ -1859,14 +1855,14 @@ button:focus-visible {
 .policy-stage-panel #policyControls > button,
 .policy-stage-panel #policyControls > .timer-actions button { width:100%; min-height:40px; }
 .policy-stage-panel #policyGate { padding-bottom:4px; }
-.policy-stage-panel .stage-assignee-value { min-height:34px; display:flex; align-items:center; margin-top:5px; padding:7px 9px; border:1px solid #dce3ed; border-radius:7px; background:#f8fafc; color:var(--navy); font-size:8px; font-weight:800; }
+.policy-stage-panel .stage-assignee-value { min-height:34px; display:flex; align-items:center; margin-top:5px; padding:7px 9px; border:1px solid #dce3ed; border-radius:7px; background:#f8fafc; color:var(--navy); font-size: 12px; font-weight:800; }
 .stage-control {
   min-height: 30px;
   border: 1px solid #dce3ed;
   border-radius: 6px;
   background: #fff;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
   text-align: left;
   padding: 5px 8px;
@@ -1889,7 +1885,7 @@ button:focus-visible {
 }
 .stage-history strong,
 .stage-history small {
-  font-size: 7px;
+  font-size: 12px;
 }
 .stage-history strong {
   color: var(--muted);
@@ -1936,7 +1932,7 @@ button:focus-visible {
 .side-title {
   padding: 15px 14px 11px;
   color: var(--navy);
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 1.4px;
   background: #fbfcfe;
 }
@@ -1946,14 +1942,14 @@ button:focus-visible {
 .side-section h4 {
   margin-bottom: 8px;
   color: var(--soft);
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 0.9px;
 }
 .sidebtn {
   height: 34px;
   margin-bottom: 5px;
   border-radius: 7px;
-  font-size: 9px;
+  font-size: 12px;
   transition:
     background 160ms ease,
     border-color 160ms ease,
@@ -1986,4 +1982,96 @@ button:focus-visible {
   .sidecard {
     width: 100%;
   }
+}
+
+/* Non-clickable lifecycle pipeline steps */
+.life .stage {
+  cursor: default !important;
+  pointer-events: none !important;
+}
+
+/* Clean single-line status badges and table readability */
+.badge {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Role & dropdown search inputs */
+.wo-role-search {
+  min-width: 260px;
+  max-width: 340px;
+  padding: 7px 12px;
+  border: 1px solid #d5deec;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e2a3b;
+  font-size: 13px;
+}
+.wo-role-search:focus {
+  outline: none;
+  border-color: #3158e6;
+  box-shadow: 0 0 0 3px rgba(49, 88, 230, 0.12);
+}
+.wo-multi-search {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border: 1px solid #d5deec;
+  border-radius: 6px;
+  font-size: 12px;
+  background: #f9fbfe;
+}
+
+/* Inline searchable combobox for Responsibility & Assigned Person */
+.wo-combo {
+  position: relative;
+}
+.wo-combo .wo-multi-input {
+  width: 100%;
+  padding: 8px 28px 8px 10px;
+  border: 1px solid #d5deec;
+  border-radius: 8px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E") no-repeat right 10px center;
+  color: #1e2a3b;
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.wo-combo .wo-multi-input:focus {
+  outline: none;
+  border-color: #3158e6;
+  box-shadow: 0 0 0 3px rgba(49, 88, 230, 0.12);
+}
+.wo-combo .wo-multi-menu {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 60;
+}
+.wo-combo.open .wo-multi-menu {
+  display: block;
+}
+
+/* Clean single-line buttons and visibility pills in Attachment / Document tables */
+.doc-table td {
+  vertical-align: middle;
+}
+.doc-table .btn,
+.doc-table button {
+  white-space: nowrap;
+  height: auto;
+  min-height: 32px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.doc-table .badge,
+.doc-table .pill,
+.doc-table th,
+.doc-table td:nth-child(6),
+.doc-table td:nth-child(7) {
+  white-space: nowrap;
 }

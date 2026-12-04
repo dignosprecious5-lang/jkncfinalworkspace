@@ -24,14 +24,10 @@
 }
 body {
   margin: 0;
-  font-family:
-    Inter,
-    Segoe UI,
-    Arial,
-    sans-serif;
+  font-family: "Segoe UI", Inter, system-ui, -apple-system, Roboto, Arial, sans-serif; line-height: 1.5;
   background: var(--bg);
   color: var(--text);
-  font-size: 13px;
+  font-size: 15px;
 }
 button,
 input,
@@ -80,7 +76,7 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 7px;
+  font-size: 12px;
   color: #4d6cd8;
 }
 .searchwrap {
@@ -134,7 +130,7 @@ button {
   padding: 0 10px 14px;
 }
 .enterprise strong {
-  font-size: 12px;
+  font-size: 14px;
 }
 .enterprise small {
   display: block;
@@ -175,7 +171,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 15px;
   flex: 0 0 auto;
 }
 .active-parent .nav-icon {
@@ -239,7 +235,7 @@ button {
   text-align: left;
   padding: 0 12px 0 18px;
   color: #7a8492;
-  font-size: 12px;
+  font-size: 14px;
 }
 .project-submenu button:hover {
   color: var(--blue2);
@@ -280,7 +276,7 @@ button {
 .page-head p {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   max-width: 760px;
   line-height: 1.45;
 }
@@ -291,7 +287,7 @@ button {
   border-radius: 22px;
   color: #475467;
   padding: 0 13px;
-  font-size: 11px;
+  font-size: 13px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -306,7 +302,7 @@ button {
   height: 30px;
   border-radius: 8px;
   padding: 0 9px;
-  font-size: 10px;
+  font-size: 13px;
 }
 .btn.warn {
   background: #fff8ea;
@@ -344,7 +340,7 @@ button {
 }
 .kpi label {
   display: block;
-  font-size: 9px;
+  font-size: 12px;
   color: #667085;
   font-weight: 700;
   text-transform: uppercase;
@@ -358,7 +354,7 @@ button {
   display: block;
   color: #98a2b3;
   margin-top: 4px;
-  font-size: 9px;
+  font-size: 12px;
 }
 .kpi.blue strong {
   color: #3f46d9;
@@ -387,7 +383,7 @@ button {
 .card-head p {
   margin: 5px 0 0;
   color: #7b8493;
-  font-size: 11px;
+  font-size: 13px;
 }
 .toolbar {
   display: flex;
@@ -402,7 +398,7 @@ button {
   padding: 0 10px;
   background: #fff;
   color: #475467;
-  font-size: 10px;
+  font-size: 13px;
 }
 .table-wrap {
   overflow: auto;
@@ -415,7 +411,7 @@ table {
 th {
   background: #fbfcfd;
   border-bottom: 1px solid var(--line);
-  font-size: 9px;
+  font-size: 12px;
   color: #667085;
   text-align: left;
   padding: 11px 13px;
@@ -424,7 +420,7 @@ th {
 td {
   border-bottom: 1px solid var(--line2);
   padding: 12px 13px;
-  font-size: 10px;
+  font-size: 13px;
   color: #475467;
   vertical-align: middle;
 }
@@ -434,10 +430,10 @@ tr:hover td {
 .row-title {
   font-weight: 700;
   color: #202b43;
-  font-size: 11px;
+  font-size: 13px;
 }
 .row-sub {
-  font-size: 8px;
+  font-size: 12px;
   color: #98a2b3;
   margin-top: 3px;
 }
@@ -446,7 +442,7 @@ tr:hover td {
   align-items: center;
   border-radius: 999px;
   padding: 4px 8px;
-  font-size: 8px;
+  font-size: 12px;
   font-weight: 700;
   background: #f2f4f7;
   color: #667085;
@@ -488,7 +484,7 @@ tr:hover td {
 .section-title p {
   margin: 3px 0 0;
   color: #7b8493;
-  font-size: 10px;
+  font-size: 13px;
 }
 .process {
   display: grid;
@@ -520,7 +516,7 @@ tr:hover td {
 .stage small {
   display: block;
   margin-top: 4px;
-  font-size: 8px;
+  font-size: 12px;
 }
 .stage.current {
   background: #eef3ff;
@@ -568,10 +564,10 @@ tr:hover td {
 }
 .item-title {
   font-weight: 700;
-  font-size: 10px;
+  font-size: 13px;
 }
 .item-meta {
-  font-size: 9px;
+  font-size: 12px;
   color: #98a2b3;
   margin-top: 3px;
 }
@@ -593,7 +589,7 @@ tr:hover td {
   margin: 0;
 }
 .meta-line {
-  font-size: 10px;
+  font-size: 13px;
   color: #667085;
   margin-top: 5px;
 }
@@ -609,7 +605,7 @@ tr:hover td {
   padding: 6px 9px;
   background: #fbfcfe;
   color: #475467;
-  font-size: 9px;
+  font-size: 12px;
 }
 .timerbox {
   display: flex;
@@ -633,7 +629,7 @@ tr:hover td {
   border-radius: 6px;
   background: #fff;
   color: #475467;
-  font-size: 9px;
+  font-size: 12px;
   padding: 0 7px;
 }
 .workbtn.start {
@@ -665,7 +661,7 @@ tr:hover td {
 }
 .pkpi label {
   display: block;
-  font-size: 7px;
+  font-size: 12px;
   color: #98a2b3;
   font-weight: 800;
   text-transform: uppercase;
@@ -732,7 +728,7 @@ tr:hover td {
   border-bottom: 1px solid var(--line);
 }
 .ws-head strong {
-  font-size: 11px;
+  font-size: 13px;
 }
 .taskrow {
   display: grid;
@@ -746,7 +742,7 @@ tr:hover td {
 }
 .taskcell {
   padding: 7px 10px;
-  font-size: 9px;
+  font-size: 12px;
   min-width: 0;
 }
 .taskname {
@@ -791,13 +787,13 @@ tr:hover td {
   margin: 0 0 15px;
 }
 .preview h3 {
-  font-size: 13px;
+  font-size: 15px;
   border-bottom: 1px solid #dfe5ee;
   padding-bottom: 5px;
 }
 .preview p,
 .preview li {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.45;
 }
 .form-group {
@@ -807,7 +803,7 @@ tr:hover td {
   margin-bottom: 9px;
 }
 .form-group label {
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 700;
   color: #667085;
 }
@@ -817,7 +813,7 @@ tr:hover td {
   border: 1px solid #dfe5ee;
   border-radius: 7px;
   padding: 8px;
-  font-size: 10px;
+  font-size: 13px;
 }
 .form-group textarea {
   min-height: 75px;
@@ -916,7 +912,7 @@ tr:hover td {
   display: none !important;
 }
 .small {
-  font-size: 9px;
+  font-size: 12px;
   color: #667085;
 }
 .actions {
@@ -1031,7 +1027,7 @@ tr:hover td {
   background: #f7f9ff;
   padding: 10px 12px;
   border-radius: 7px;
-  font-size: 10px;
+  font-size: 13px;
 }
 .dev-links {
   display: flex;
@@ -1043,7 +1039,7 @@ tr:hover td {
   padding: 9px 12px 9px 18px;
   color: #667085;
   text-decoration: none;
-  font-size: 12px;
+  font-size: 14px;
 }
 .project-submenu a.active {
   background: #edf4ff;
@@ -1055,7 +1051,7 @@ tr:hover td {
 }
 .kpi > span {
   display: block;
-  font-size: 10px;
+  font-size: 13px;
   color: #667085;
   font-weight: 700;
   margin-bottom: 8px;

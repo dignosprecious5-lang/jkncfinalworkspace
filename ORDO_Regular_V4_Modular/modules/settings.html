@@ -55,15 +55,23 @@
           </button>
           <div class="ops-children">
             <button class="child-row">Activities</button
-            ><button class="child-row">Regular</button
-            ><button class="child-row project-parent active">
+            ><button class="child-row project-parent active" onclick="const m=this.nextElementSibling;if(m){m.classList.toggle('open');}">
               Regular <span>⌄</span>
             </button>
             <div class="project-submenu open">
-              <a href="../index.html" class="">All Regular Services</a
-              ><a href="../modules/for-me.html" class="">For Me</a
-              ><a href="../modules/reports.html" class="">Reports</a
-              ><a href="../modules/settings.html" class="active">Settings</a>
+              <a href="/regular/index.html" class="">All Regular Services</a
+              ><a href="/regular/modules/for-me.html" class="">For Me</a
+              ><a href="/regular/modules/reports.html" class="">Reports</a
+              ><a href="/regular/modules/settings.html" class="active">Settings</a>
+            </div>
+            <button class="child-row project-parent " onclick="const m=this.nextElementSibling;if(m){m.classList.toggle('open');}">
+              Project <span>⌄</span>
+            </button>
+            <div class="project-submenu ">
+              <a href="/project/index.html" class="">All Projects</a
+              ><a href="/project/modules/for-me.html" class="">For Me</a
+              ><a href="/project/modules/reports.html" class="">Reports</a
+              ><a href="/project/modules/settings.html" class="">Settings</a>
             </div>
             <button class="child-row">Transmittal</button>
           </div>
