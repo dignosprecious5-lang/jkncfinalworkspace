@@ -128,7 +128,12 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
                     const library = await loadLibrary(scriptUrl, workerUrl);
                     if (revision !== sourceRevision) return;
 
-                    loadingTask = library.getDocument({ url: url.href, isEvalSupported: false });
+                    loadingTask = library.getDocument({
+                        url: url.href,
+                        isEvalSupported: false,
+                        disableRange: true,
+                        disableStream: true,
+                    });
                     const document = await loadingTask.promise;
                     if (revision !== sourceRevision) return;
 

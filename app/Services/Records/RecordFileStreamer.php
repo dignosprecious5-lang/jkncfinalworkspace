@@ -75,6 +75,14 @@ class RecordFileStreamer
 
         abort_if($stream === false, 404);
 
+        // Release session lock before streaming bytes so concurrent status/re-read requests never stall.
+        if ($this->request->hasSession()) {
+            $this->request->session()->save();
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
         if ($range !== null && fseek($stream, $range[0]) === 0) {
             return $this->partial($stream, $range, $size, $headers);
         }

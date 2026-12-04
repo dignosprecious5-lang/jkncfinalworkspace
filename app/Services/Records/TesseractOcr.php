@@ -57,7 +57,7 @@ class TesseractOcr
                 (string) config('ordo.ocr.pdftoppm_binary', 'pdftoppm'),
                 '-f', '1',
                 '-l', (string) $pageCount,
-                '-r', (string) max(72, (int) config('ordo.ocr.pdf_dpi', 250)),
+                '-r', (string) max(72, (int) config('ordo.ocr.pdf_dpi', 180)),
                 '-png',
                 $path,
                 $prefix,

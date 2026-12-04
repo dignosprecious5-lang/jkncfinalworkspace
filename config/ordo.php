@@ -62,7 +62,7 @@ return [
         'languages' => env('ORDO_OCR_LANGUAGES', 'eng'),
         'timeout_seconds' => (int) env('ORDO_OCR_TIMEOUT_SECONDS', 30),
         'max_pdf_pages' => (int) env('ORDO_OCR_MAX_PDF_PAGES', 20),
-        'pdf_dpi' => (int) env('ORDO_OCR_PDF_DPI', 250),
+        'pdf_dpi' => (int) env('ORDO_OCR_PDF_DPI', 180),
     ],
 
     /*
