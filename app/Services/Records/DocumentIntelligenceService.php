@@ -64,6 +64,58 @@ class DocumentIntelligenceService
             });
         }
 
+        // 4. Typo/OCR-tolerant line matching (e.g. "UVERSAL MANAGEMENT CORPORATION" -> "Universal Management Corporation")
+        if ($matches->isEmpty()) {
+            $lines = array_values(array_filter(array_map(
+                $normalize,
+                preg_split('/\r\n|\r|\n/', $combined) ?: [],
+            ), static fn (string $line): bool => mb_strlen($line) >= 6));
+
+            $bestScore = 0.0;
+            $scored = [];
+
+            foreach ($clients as $client) {
+                $clientBest = 0.0;
+                foreach ($namesFor($client) as $name) {
+                    $targets = array_values(array_unique(array_filter([$name, $stripSuffix($name)])));
+                    foreach ($targets as $target) {
+                        $targetLen = strlen($target);
+                        if ($targetLen < 8) {
+                            continue;
+                        }
+                        foreach ($lines as $line) {
+                            $lineCore = $stripSuffix($line);
+                            foreach ([$line, $lineCore] as $candidate) {
+                                $candLen = strlen($candidate);
+                                if ($candLen < 6 || abs($candLen - $targetLen) > max(4, (int) floor($targetLen * 0.25))) {
+                                    continue;
+                                }
+                                $pct = 0.0;
+                                similar_text($ocrFuzzy($target), $ocrFuzzy($candidate), $pct);
+                                if ($pct >= 85.0 && $pct > $clientBest) {
+                                    $clientBest = $pct;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if ($clientBest >= 85.0) {
+                    $scored[] = ['client' => $client, 'score' => $clientBest];
+                    if ($clientBest > $bestScore) {
+                        $bestScore = $clientBest;
+                    }
+                }
+            }
+
+            if ($bestScore >= 85.0) {
+                $top = array_values(array_filter($scored, static fn (array $entry): bool => $entry['score'] >= ($bestScore - 2.0)));
+                if (count($top) === 1) {
+                    $matches = collect([$top[0]['client']]);
+                }
+            }
+        }
+
         if ($matches->count() !== 1) {
             return null;
         }
