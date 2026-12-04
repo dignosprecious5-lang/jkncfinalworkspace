@@ -51,23 +51,32 @@ class UploadController extends Controller
 
     public function store(StoreIntakeRequest $request): RedirectResponse
     {
-        $item = $this->intake->createIntakeItem(
-            $request->file('files', []),
-            [
-                'title' => $request->input('title'),
-                'source' => $request->input('source'),
-                'document_date' => $request->input('document_date'),
-                'external_reference_number' => $request->input('external_reference_number'),
-                'uploaded_by' => Auth::id(),
-            ],
-            $this->resolveCaptureSource($request),
-        );
+        $files = array_values($request->file('files', []));
+        $captureSource = $this->resolveCaptureSource($request);
+        $suppliedTitle = $request->input('title');
+        $created = [];
+
+        foreach ($files as $file) {
+            $created[] = $this->intake->createIntakeItem(
+                [$file],
+                [
+                    'title' => count($files) === 1 ? $suppliedTitle : null,
+                    'source' => $request->input('source'),
+                    'document_date' => $request->input('document_date'),
+                    'external_reference_number' => $request->input('external_reference_number'),
+                    'uploaded_by' => Auth::id(),
+                ],
+                $captureSource,
+            );
+        }
+
+        $first = $created[0] ?? null;
 
         return redirect()
-            ->route('records.intake.upload', ['intake' => $item->id])
+            ->route('records.intake.upload', $first ? ['intake' => $first->id] : [])
             ->with('status', sprintf(
                 '%d file(s) added to Unclassified Records. Intake consumes storage only; no Record Unit is used until the document is filed.',
-                $item->files()->count(),
+                count($created),
             ));
     }
 

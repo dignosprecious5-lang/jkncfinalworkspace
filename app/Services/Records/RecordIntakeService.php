@@ -203,15 +203,19 @@ class RecordIntakeService
         $extension = strtolower($file->getClientOriginalExtension());
         $name = Str::ulid()->toBase32().($extension !== '' ? '.'.$extension : '');
 
-        $path = sprintf('intake/%s/%s/%s/%s', $tenantId, $companyId, $itemId, $name);
+        $segments = array_values(array_filter(
+            ['intake', $tenantId, $companyId, $itemId, $name],
+            static fn (string $part): bool => $part !== '',
+        ));
+        $path = implode('/', $segments);
 
-        Storage::disk((string) config('filesystems.default'))->putFileAs(
+        $stored = Storage::disk((string) config('filesystems.default'))->putFileAs(
             dirname($path),
             $file,
             basename($path),
         );
 
-        return $path;
+        return is_string($stored) && $stored !== '' ? $stored : $path;
     }
 
     /**
