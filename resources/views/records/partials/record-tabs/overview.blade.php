@@ -77,11 +77,8 @@
         <x-ordo.field label="Source">
             <input type="text" disabled x-bind:value="dash(current ? current.source : null)" />
         </x-ordo.field>
-        <x-ordo.field label="External Reference No.">
+        <x-ordo.field label="External Reference No." full>
             <input type="text" disabled x-bind:value="dash(current ? current.externalReference : null)" />
-        </x-ordo.field>
-        <x-ordo.field label="Amount">
-            <input type="text" disabled x-bind:value="current ? amount() : '—'" />
         </x-ordo.field>
         <x-ordo.field label="Notes" full>
             <textarea disabled x-bind:value="current ? (current.notes ?? '') : ''"></textarea>

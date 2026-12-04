@@ -108,32 +108,6 @@
                     <section>
                         <h4 class="mb-2 border-b border-ordo-line pb-1.5 text-[10px] font-bold uppercase tracking-[0.04em] text-[#344054]">Financial Information</h4>
                         <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
-                            <x-ordo.field label="Amount">
-                                <input type="number" name="amount" step="0.01" min="0" x-model="form.amount"
-                                       x-bind:aria-invalid="fieldError('amount') ? 'true' : 'false'"
-                                       x-bind:class="fieldError('amount') ? 'border-[#b42318]' : ''"
-                                       class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue" />
-                                <p x-show="fieldError('amount')" x-cloak class="mt-1 text-[10px] text-[#b42318]" x-text="fieldError('amount')"></p>
-                            </x-ordo.field>
-                            <x-ordo.field label="Currency">
-                                <select name="currency" x-model="form.currency"
-                                        x-bind:aria-invalid="fieldError('currency') ? 'true' : 'false'"
-                                        x-bind:class="fieldError('currency') ? 'border-[#b42318]' : ''"
-                                        class="rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue">
-                                    <template x-if="form.currency && !['PHP', 'USD', 'EUR', 'GBP', 'SGD', 'JPY', 'AUD', 'CAD'].includes(form.currency)">
-                                        <option x-bind:value="form.currency" x-text="form.currency"></option>
-                                    </template>
-                                    <option value="PHP">PHP — Philippine Peso</option>
-                                    <option value="USD">USD — US Dollar</option>
-                                    <option value="EUR">EUR — Euro</option>
-                                    <option value="GBP">GBP — Pound Sterling</option>
-                                    <option value="SGD">SGD — Singapore Dollar</option>
-                                    <option value="JPY">JPY — Japanese Yen</option>
-                                    <option value="AUD">AUD — Australian Dollar</option>
-                                    <option value="CAD">CAD — Canadian Dollar</option>
-                                </select>
-                                <p x-show="fieldError('currency')" x-cloak class="mt-1 text-[10px] text-[#b42318]" x-text="fieldError('currency')"></p>
-                            </x-ordo.field>
                             <x-ordo.field label="Financial Details" full help="One value per line.">
                                 <textarea name="financials[]" rows="3" x-model="form.financials"
                                           class="min-h-[74px] w-full resize-y rounded-lg border border-ordo-line bg-white px-2.5 py-2 text-[12px] outline-none focus:border-ordo-blue"></textarea>

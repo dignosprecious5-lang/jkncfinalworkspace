@@ -3,6 +3,11 @@
         <x-ordo.page-head title="All Records"
                           subtitle="Master Records Register — all classified and active records.">
             <x-slot:actions>
+                @if (filled($filters['classification'] ?? null) || filled($filters['index'] ?? null))
+                    <a href="{{ route('records.classifications') }}">
+                        <x-ordo.button variant="default">&larr; Back to Classifications</x-ordo.button>
+                    </a>
+                @endif
                 <a href="{{ route('records.unclassified') }}">
                     <x-ordo.button variant="default">Unclassified</x-ordo.button>
                 </a>
@@ -79,7 +84,6 @@
                             <th class="px-3 py-2.5">Index</th>
                             <th class="px-3 py-2.5">Source</th>
                             <th class="px-3 py-2.5">Document Date</th>
-                            <th class="px-3 py-2.5">Amount</th>
                             <th class="px-3 py-2.5">Origin</th>
                             <th class="px-3 py-2.5">OCR</th>
                             <th class="px-3 py-2.5">Status</th>
@@ -117,14 +121,6 @@
                                 <td class="px-3 py-2.5 text-ordo-muted">
                                     {{ $record->document_date?->format('Y-m-d') ?: '—' }}
                                 </td>
-                                <td class="px-3 py-2.5 text-ordo-muted">
-                                    @if ($record->amount !== null)
-                                        {{ rtrim(rtrim(number_format((float) $record->amount, 2), '0'), '.') }}
-                                        <span class="text-[9px] text-ordo-faint">{{ $record->currency }}</span>
-                                    @else
-                                        &mdash;
-                                    @endif
-                                </td>
                                 <td class="px-3 py-2.5">
                                     <x-ordo.pill>Uploaded</x-ordo.pill>
                                 </td>
@@ -142,7 +138,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="12">
+                                <td colspan="11">
                                     <x-ordo.empty message="No records match the selected filters." />
                                 </td>
                             </tr>

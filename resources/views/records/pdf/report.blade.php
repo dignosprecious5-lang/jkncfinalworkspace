@@ -63,7 +63,6 @@
                 <th>Index</th>
                 <th>Source</th>
                 <th>Document Date</th>
-                <th>Amount</th>
                 <th>Status</th>
                 <th>Filed On</th>
             </tr>
@@ -78,12 +77,11 @@
                     <td>{{ $record->index?->code }} — {{ $record->index?->name }}</td>
                     <td>{{ $record->source }}</td>
                     <td>{{ $record->document_date?->format('Y-m-d') }}</td>
-                    <td>{{ $record->amount }} {{ $record->currency }}</td>
                     <td>{{ $record->status->label() }}</td>
                     <td>{{ $record->filed_at?->format('Y-m-d') }}</td>
                 </tr>
             @empty
-                <tr><td colspan="10">No records match the selected filters.</td></tr>
+                <tr><td colspan="9">No records match the selected filters.</td></tr>
             @endforelse
         </tbody>
     </table>
