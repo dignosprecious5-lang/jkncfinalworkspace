@@ -85,11 +85,15 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
                     const stage = this.$refs.viewport;
                     if (!stage) return;
                     const rect = stage.getBoundingClientRect();
-                    if (Math.abs(rect.width - lastStageWidth) < 4 && Math.abs(rect.height - lastStageHeight) < 4) {
+                    if (
+                        this.state === 'ready'
+                        && Math.abs(rect.width - lastStageWidth) < 4
+                        && Math.abs(rect.height - lastStageHeight) < 4
+                    ) {
                         return;
                     }
                     clearTimeout(resizeTimer);
-                    resizeTimer = setTimeout(() => this.renderPage(), 100);
+                    resizeTimer = setTimeout(() => this.renderPage(), 50);
                 });
                 resizeObserver.observe(this.$refs.viewport);
             });
@@ -103,6 +107,8 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
             if (key === activeKey) return;
 
             activeKey = key;
+            lastStageWidth = 0;
+            lastStageHeight = 0;
             const revision = ++sourceRevision;
             releaseDocument();
             this.supported = supported;
@@ -179,7 +185,16 @@ export function recordsDocumentViewer(scriptUrl, workerUrl) {
             lastStageHeight = stageHeight;
             const width = stageWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
             const height = stageHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-            if (width <= 0 || height <= 0) return;
+            if (width <= 0 || height <= 0) {
+                lastStageWidth = 0;
+                lastStageHeight = 0;
+                requestAnimationFrame(() => {
+                    if (this.state === 'loading' && (pdf || image)) {
+                        this.renderPage();
+                    }
+                });
+                return;
+            }
 
             const revision = ++paintRevision;
             paintTask?.cancel();
