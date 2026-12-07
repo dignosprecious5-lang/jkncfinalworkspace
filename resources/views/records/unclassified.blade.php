@@ -136,8 +136,9 @@
                                 $master = $item->files->first();
                                 $reading = $item->files->firstWhere(fn ($file) => $file->ocr_status->label() !== 'Not read');
                                 $readingStatus = $reading?->ocr_status ?? $master?->ocr_status;
+                                $duplicate = $duplicates[(string) $item->id] ?? null;
                             @endphp
-                            <tr class="border-t border-ordo-line text-xs md:text-sm hover:bg-[#fcfdff] transition-colors"
+                            <tr class="border-t border-ordo-line text-xs md:text-sm hover:bg-[#fcfdff] transition-colors {{ $duplicate ? 'bg-amber-50/40' : '' }}"
                                 x-bind:class="isSelected('{{ $item->id }}') ? 'bg-ordo-blue-soft' : ''"
                                 data-item-row="{{ $item->id }}">
                                 <td class="px-3.5 py-3">
@@ -155,9 +156,20 @@
                                             {{ $master?->isImage() ? 'IMG' : ($master?->isPdf() ? 'PDF' : 'FILE') }}
                                         </div>
                                         <div class="min-w-0">
-                                            <strong class="block max-w-[280px] truncate text-xs md:text-sm font-semibold text-gray-900">{{ $item->title }}</strong>
+                                            <div class="flex items-center gap-1.5">
+                                                <strong class="block max-w-[260px] truncate text-xs md:text-sm font-semibold text-gray-900">{{ $item->title }}</strong>
+                                                @if ($duplicate)
+                                                    <span title="{{ $duplicate['label'] }} ({{ $duplicate['title'] }})"
+                                                          class="inline-flex shrink-0 items-center rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                                                        Duplicate
+                                                    </span>
+                                                @endif
+                                            </div>
                                             <small class="text-xs text-gray-500">
                                                 {{ $item->files->count() }} file(s) &middot; {{ $master?->mime_type ?: 'unknown type' }}
+                                                @if ($duplicate)
+                                                    <span class="font-medium text-amber-700">&middot; {{ $duplicate['label'] }}</span>
+                                                @endif
                                             </small>
                                         </div>
                                     </div>

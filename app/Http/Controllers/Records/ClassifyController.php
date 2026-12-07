@@ -40,33 +40,44 @@ class ClassifyController extends Controller
         $type = (string) $request->query('type', '');
         $clients = $this->companyDirectory->clients();
 
+        $intakeItems = $this->openItems($context)
+            ->with(['files' => fn ($query) => $query->orderBy('id')])
+            ->when($search !== '', fn (Builder $query) => $query->where(
+                fn (Builder $inner) => $inner
+                    ->where('title', 'like', '%'.$search.'%')
+                    ->orWhere('source', 'like', '%'.$search.'%')
+                    ->orWhere('external_reference_number', 'like', '%'.$search.'%')
+                    ->orWhereHas('files', fn (Builder $files) => $files->where('original_name', 'like', '%'.$search.'%'))
+            ))
+            ->when($this->typeFilter($type) !== null, fn (Builder $query) => $this->applyTypeFilter($query, $type))
+            ->latest('created_at')
+            ->latest('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        $allOpenItems = $this->openItems($context)
+            ->with(['files' => fn ($query) => $query->currentMasterFirst()])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        $duplicates = $this->detectDuplicates($context, $allOpenItems);
+
         return view('records.unclassified', [
             'title' => 'Unclassified Records',
-            'unclassifiedCount' => $this->openItems($context)->count(),
+            'unclassifiedCount' => $allOpenItems->count(),
             // Which item to open the drawer on, if any. The Integration tab's
             // "Register" links here with ?open= so a named upload can be filed
             // without hunting for it in the list. Null on an ordinary visit, and
             // an id this company does not own is ignored rather than honoured.
             'openItemId' => $this->openItemId($request, $context),
-            'intakeItems' => $this->openItems($context)
-                ->with(['files' => fn ($query) => $query->orderBy('id')])
-                ->when($search !== '', fn (Builder $query) => $query->where(
-                    fn (Builder $inner) => $inner
-                        ->where('title', 'like', '%'.$search.'%')
-                        ->orWhere('source', 'like', '%'.$search.'%')
-                        ->orWhere('external_reference_number', 'like', '%'.$search.'%')
-                        ->orWhereHas('files', fn (Builder $files) => $files->where('original_name', 'like', '%'.$search.'%'))
-                ))
-                ->when($this->typeFilter($type) !== null, fn (Builder $query) => $this->applyTypeFilter($query, $type))
-                ->latest('created_at')
-                ->latest('id')
-                ->paginate(25)
-                ->withQueryString(),
+            'intakeItems' => $intakeItems,
+            'duplicates' => $duplicates,
             'classifications' => $this->lookups->classifications(),
             'indexesByClassification' => $this->lookups->indexesByClassification(),
             'sources' => $this->lookups->documentSources(),
             'clients' => $clients,
-            'drawerItems' => $this->drawerItems($context, $clients),
+            'drawerItems' => $this->drawerItems($allOpenItems, $clients, $duplicates),
             'search' => $search,
             'type' => $type,
         ]);
@@ -158,18 +169,93 @@ class ClassifyController extends Controller
     }
 
     /**
+     * Detect exact file duplicates (via SHA-256 checksum) against filed Official Records
+     * and earlier open Unclassified items.
+     *
+     * @param  Collection<int, RecordIntakeItem>  $openItems
+     * @return array<string, array{label: string, title: string, type: string}>
+     */
+    private function detectDuplicates(CompanyContext $context, Collection $openItems): array
+    {
+        $checksums = $openItems
+            ->flatMap(fn (RecordIntakeItem $item) => $item->files->pluck('checksum_sha256'))
+            ->filter(fn ($hash) => is_string($hash) && $hash !== '')
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($checksums === []) {
+            return [];
+        }
+
+        $tenantId = $context->tenantId();
+        $filedMatches = RecordFile::query()
+            ->when(
+                $tenantId === '',
+                static fn ($q) => $q->where(static fn ($inner) => $inner->whereNull('tenant_id')->orWhere('tenant_id', '')),
+                static fn ($q) => $q->where('tenant_id', $tenantId),
+            )
+            ->where('company_id', $context->id())
+            ->whereNotNull('record_id')
+            ->whereIn('checksum_sha256', $checksums)
+            ->with('record:id,record_number,document_reference,title,status')
+            ->get()
+            ->filter(fn (RecordFile $file) => $file->record !== null)
+            ->groupBy('checksum_sha256');
+
+        $seenUnclassified = [];
+        $duplicates = [];
+
+        foreach ($openItems as $item) {
+            $itemId = (string) $item->id;
+
+            foreach ($item->files as $file) {
+                $hash = (string) ($file->checksum_sha256 ?? '');
+                if ($hash === '') {
+                    continue;
+                }
+
+                if ($filedMatches->has($hash)) {
+                    $matchedRecord = $filedMatches->get($hash)->first()->record;
+                    $ref = (string) ($matchedRecord->record_number ?: $matchedRecord->document_reference);
+                    $duplicates[$itemId] = [
+                        'label' => 'Duplicate of '.$ref,
+                        'title' => (string) $matchedRecord->title,
+                        'type' => 'filed',
+                    ];
+                    break;
+                }
+
+                if (isset($seenUnclassified[$hash]) && $seenUnclassified[$hash]['id'] !== $itemId) {
+                    $duplicates[$itemId] = [
+                        'label' => 'Duplicate in Unclassified',
+                        'title' => $seenUnclassified[$hash]['title'],
+                        'type' => 'unclassified',
+                    ];
+                    break;
+                }
+
+                $seenUnclassified[$hash] ??= [
+                    'id' => $itemId,
+                    'title' => (string) $item->title,
+                ];
+            }
+        }
+
+        return $duplicates;
+    }
+
+    /**
      * The classification drawer opens client-side, so each open item needs the small
      * amount of state the workspace shows before anything is submitted.
      *
+     * @param  Collection<int, RecordIntakeItem>  $openItems
+     * @param  array<string, array{label: string, title: string, type: string}>  $duplicates
      * @return array<int, array<string, mixed>>
      */
-    private function drawerItems(CompanyContext $context, Collection $clients): array
+    private function drawerItems(Collection $openItems, Collection $clients, array $duplicates): array
     {
-        return $this->openItems($context)
-            ->with(['files' => fn ($query) => $query->currentMasterFirst()])
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get()
+        return $openItems
             ->map(fn (RecordIntakeItem $item): array => [
                 'id' => (string) $item->id,
                 'title' => $item->title,
@@ -179,6 +265,7 @@ class ClassifyController extends Controller
                 'storageBytes' => (int) $item->storage_bytes,
                 'status' => $item->status->value,
                 'statusLabel' => $item->status->label(),
+                'duplicate' => $duplicates[(string) $item->id] ?? null,
                 'suggestedClassificationId' => (string) ($item->suggested_classification_id ?? ''),
                 'suggestedIndexId' => (string) ($item->suggested_index_id ?? ''),
                 'detectedClient' => $this->intelligence->detectClient(

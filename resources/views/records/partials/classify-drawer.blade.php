@@ -236,6 +236,16 @@
                         </div>
                     </div>
 
+                    <div x-show="current && current.duplicate" x-cloak
+                         class="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[10px] leading-[1.45] text-amber-900">
+                        <span aria-hidden="true">&#9888;</span>
+                        <div>
+                            <b>Duplicate Document Detected</b><br>
+                            This exact file already exists (<span class="font-semibold" x-text="current && current.duplicate ? current.duplicate.label : ''"></span>).
+                            You can close this drawer and click <b>Discard</b> in Unclassified Records to avoid double filing.
+                        </div>
+                    </div>
+
                     <div class="mb-3 text-[10px] font-bold uppercase tracking-[0.035em] text-[#344054]">Record Classification</div>
 
                     <div class="grid grid-cols-2 gap-2.5 max-[860px]:grid-cols-1">
