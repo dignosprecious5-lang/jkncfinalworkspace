@@ -116,6 +116,63 @@ class DocumentIntelligenceService
             }
         }
 
+        // 5. Sliding word-window fuzzy match for client names embedded inside sentences/paragraphs
+        if ($matches->isEmpty()) {
+            $docWords = array_values(array_filter(explode(' ', trim($fuzzyDocument))));
+            $docWordCount = count($docWords);
+
+            if ($docWordCount > 0) {
+                $bestScore = 0.0;
+                $scored = [];
+
+                foreach ($clients as $client) {
+                    $clientBest = 0.0;
+                    foreach ($namesFor($client) as $name) {
+                        $core = $stripSuffix($name);
+                        if ($core === '' || strlen($core) < 8) {
+                            continue;
+                        }
+                        $fuzzyCore = $ocrFuzzy($core);
+                        $coreWords = array_values(array_filter(explode(' ', $fuzzyCore)));
+                        $wCount = count($coreWords);
+                        if ($wCount === 0 || $wCount > $docWordCount) {
+                            continue;
+                        }
+
+                        $limit = min($docWordCount - $wCount, 2500);
+                        for ($i = 0; $i <= $limit; $i++) {
+                            $window = implode(' ', array_slice($docWords, $i, $wCount));
+                            if (abs(strlen($window) - strlen($fuzzyCore)) > max(4, (int) floor(strlen($fuzzyCore) * 0.25))) {
+                                continue;
+                            }
+                            $pct = 0.0;
+                            similar_text($fuzzyCore, $window, $pct);
+                            if ($pct >= 84.0 && $pct > $clientBest) {
+                                $clientBest = $pct;
+                                if ($clientBest >= 98.0) {
+                                    break 2;
+                                }
+                            }
+                        }
+                    }
+
+                    if ($clientBest >= 84.0) {
+                        $scored[] = ['client' => $client, 'score' => $clientBest];
+                        if ($clientBest > $bestScore) {
+                            $bestScore = $clientBest;
+                        }
+                    }
+                }
+
+                if ($bestScore >= 84.0) {
+                    $top = array_values(array_filter($scored, static fn (array $entry): bool => $entry['score'] >= ($bestScore - 2.0)));
+                    if (count($top) === 1) {
+                        $matches = collect([$top[0]['client']]);
+                    }
+                }
+            }
+        }
+
         if ($matches->count() !== 1) {
             return null;
         }
@@ -199,7 +256,8 @@ class DocumentIntelligenceService
             'general information sheet' => ['general information sheet', 'gis'],
             'gis' => ['general information sheet', 'gis'],
             'secretary' => ['secretary certificate', "secretary's certificate", 'sec cert', 'corporate secretary'],
-            'incorporation' => ['articles of incorporation', 'by-laws', 'certificate of incorporation'],
+            'incorporation' => ['certificate of incorporation', 'articles of incorporation', 'by-laws'],
+            'articles' => ['certificate of incorporation', 'articles of incorporation', 'by-laws'],
             'bank' => ['bank statement', 'bank maintenance', 'deposit confirmation', 'bank account'],
             'contract' => ['memorandum of agreement', 'contract of', 'service agreement', 'lease agreement', 'deed of', 'notice of award', 'notice to proceed', 'purchase order'],
             'agreement' => ['memorandum of agreement', 'agreement', 'contract of', 'deed of'],
@@ -244,7 +302,8 @@ class DocumentIntelligenceService
             $classNameLower = strtolower($classification->name);
             $classCodeLower = strtolower($classification->code);
             if ($bestClassification === null) {
-                if (preg_match('/\b'.preg_quote($classCodeLower, '/').'\b/i', $lowerText) ||
+                $isYearLikeCode = (bool) preg_match('/^(?:19|20)\d{2}$/', $classCodeLower);
+                if ((! $isYearLikeCode && preg_match('/\b'.preg_quote($classCodeLower, '/').'\b/i', $lowerText)) ||
                     (strlen($classNameLower) > 4 && str_contains($lowerText, $classNameLower))) {
                     $bestClassification = $classification;
                 }
@@ -327,8 +386,8 @@ class DocumentIntelligenceService
             'CERTIFICATE OF REGISTRATION' => 'Certificate of Registration',
             'MEMORANDUM OF AGREEMENT' => 'Memorandum of Agreement',
             'GENERAL INFORMATION SHEET' => 'General Information Sheet',
-            'ARTICLES OF INCORPORATION' => 'Articles of Incorporation',
             'CERTIFICATE OF INCORPORATION' => 'Certificate of Incorporation',
+            'ARTICLES OF INCORPORATION' => 'Articles of Incorporation',
             "SECRETARY'S CERTIFICATE" => "Secretary's Certificate",
             'SECRETARY CERTIFICATE' => "Secretary's Certificate",
             'BOARD RESOLUTION' => 'Board Resolution',
@@ -435,24 +494,25 @@ class DocumentIntelligenceService
 
     private function detectEntityName(string $text): ?string
     {
-        $suffix = '(?:INC\.?|CORP\.?|CORPORATION|LLC|LTD\.?|CO\.?|ENTERPRISES|HOLDINGS|TRADING)';
+        $suffix = '(?:INC\.?|CORP\.?|CORPORATION|LLC|LTD\.?|CO\.(?!\w)|ENTERPRISES|HOLDINGS|TRADING)';
+        $excludePattern = '/PHILIPPINES|REVENUE|INTERNAL|SECURITIES\s+AND\s+EXCHANGE|COMMISSION|EXCHANGE\s+CO/i';
 
         // 1. Prefer an explicit NAME / TAXPAYER NAME label on the same line
-        if (preg_match('/\b(?:TAXPAYER\s+)?NAME\s*[:\-]?\s*([A-Z0-9][A-Z0-9&\-\., ]{1,55}\b'.$suffix.')/', $text, $m)) {
+        if (preg_match('/\b(?:TAXPAYER\s+)?NAME\s*[:\-]?\s*([A-Z0-9][A-Z0-9&\-\., ]{1,55}\b'.$suffix.')(?!\w)/', $text, $m)) {
             $candidate = trim(preg_replace('/[ ]+/', ' ', $m[1]) ?? '');
-            if (strlen($candidate) >= 4 && strlen($candidate) <= 80 && ! preg_match('/PHILIPPINES|REVENUE|INTERNAL/i', $candidate)) {
+            if (strlen($candidate) >= 4 && strlen($candidate) <= 80 && ! preg_match($excludePattern, $candidate)) {
                 return $candidate;
             }
         }
 
         // 2. Otherwise search line-by-line (never crossing newlines)
         foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $line) {
-            if (preg_match('/\b([A-Z0-9][A-Z0-9&\-\., ]{1,55}\b'.$suffix.')/', $line, $m)) {
+            if (preg_match('/\b([A-Z0-9][A-Z0-9&\-\., ]{1,55}\b'.$suffix.')(?!\w)/', $line, $m)) {
                 $candidate = trim(preg_replace('/[ ]+/', ' ', $m[1]) ?? '');
                 $candidate = preg_replace('/^.*\bNAME\s*[:\-]?\s*/i', '', $candidate) ?? $candidate;
                 $candidate = trim($candidate);
 
-                if (strlen($candidate) >= 4 && strlen($candidate) <= 80 && ! preg_match('/PHILIPPINES|REVENUE|INTERNAL/i', $candidate)) {
+                if (strlen($candidate) >= 4 && strlen($candidate) <= 80 && ! preg_match($excludePattern, $candidate)) {
                     return $candidate;
                 }
             }
@@ -468,11 +528,11 @@ class DocumentIntelligenceService
     {
         $patterns = [
             // BIR OCN (e.g. "OCN 2RC0000601114" or "OCN: 3RC0001234567")
-            '/\bOCN\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{5,24})\b/i',
-            // Company / SEC Registration No. (e.g. "Company Registration No. 2022010038093-01")
-            '/\b(?:Company|SEC)\s+Reg(?:istration)?\.?\s*No\.?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{4,28})\b/i',
+            '/\bOCN\s*[:#\-_.,\s]*([A-Z0-9][A-Z0-9\-]{5,24})\b/i',
+            // Company / SEC Registration No. (e.g. "SEC Reg. No. _C199901204", "Company Registration No. 2022010038093-01")
+            '/\b(?:Company|SEC)\s+Reg(?:istration)?\.?\s*No\.?\s*[:#\-_.,\s]*([A-Z0-9][A-Z0-9\-]{4,28})\b/i',
             // Certificate / Permit / Resolution / Reference / Document / Invoice / OR No.
-            '/\b(?:Cert(?:ificate)?|Resolution|Permit|Document|Ref(?:erence)?|Invoice|O\.?R\.?|Receipt)\s*(?:No\.?|Number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,28})\b/i',
+            '/\b(?:Cert(?:ificate)?|Resolution|Permit|Document|Ref(?:erence)?|Invoice|O\.?R\.?|Receipt)\s*(?:No\.?|Number|#)\s*[:\-_.,\s]*([A-Z0-9][A-Z0-9\-\/]{2,28})\b/i',
             // TIN fallback (e.g. "432-443-154-000")
             '/\b(\d{3}-\d{3}-\d{3}(?:-\d{3,5})?)\b/',
         ];

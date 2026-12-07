@@ -2392,8 +2392,8 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
                 ['CERTIFICATE OF REGISTRATION', 'Certificate of Registration'],
                 ['MEMORANDUM OF AGREEMENT', 'Memorandum of Agreement'],
                 ['GENERAL INFORMATION SHEET', 'General Information Sheet'],
-                ['ARTICLES OF INCORPORATION', 'Articles of Incorporation'],
                 ['CERTIFICATE OF INCORPORATION', 'Certificate of Incorporation'],
+                ['ARTICLES OF INCORPORATION', 'Articles of Incorporation'],
                 ["SECRETARY'S CERTIFICATE", "Secretary's Certificate"],
                 ['SECRETARY CERTIFICATE', "Secretary's Certificate"],
                 ['BOARD RESOLUTION', 'Board Resolution'],
@@ -2428,15 +2428,16 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
             }
 
             let entity = '';
-            const suffix = '(?:INC\\.?|CORP\\.?|CORPORATION|LLC|LTD\\.?|CO\\.?|ENTERPRISES|HOLDINGS|TRADING)';
-            const namedMatch = rawOcr.match(new RegExp(`\\b(?:TAXPAYER\\s+)?NAME\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})`));
+            const suffix = '(?:INC\\.?|CORP\\.?|CORPORATION|LLC|LTD\\.?|CO\\.(?!\\w)|ENTERPRISES|HOLDINGS|TRADING)';
+            const excludeEntity = /PHILIPPINES|REVENUE|INTERNAL|SECURITIES\s+AND\s+EXCHANGE|COMMISSION|EXCHANGE\s+CO/i;
+            const namedMatch = rawOcr.match(new RegExp(`\\b(?:TAXPAYER\\s+)?NAME\\s*[:\\-]?\\s*([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})(?!\\w)`));
             if (namedMatch) {
                 const cleaned = namedMatch[1].replace(/[ ]+/g, ' ').trim();
-                if (cleaned.length >= 4 && cleaned.length <= 80 && !/PHILIPPINES|REVENUE|INTERNAL/i.test(cleaned)) {
+                if (cleaned.length >= 4 && cleaned.length <= 80 && !excludeEntity.test(cleaned)) {
                     entity = cleaned;
                 }
             } else {
-                const lineRegex = new RegExp(`\\b([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})`);
+                const lineRegex = new RegExp(`\\b([A-Z0-9][A-Z0-9&\\-., ]{1,55}\\b${suffix})(?!\\w)`);
                 for (const line of rawOcr.split(/\r?\n/)) {
                     const lineMatch = line.match(lineRegex);
                     if (lineMatch) {
@@ -2444,7 +2445,7 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
                             .replace(/[ ]+/g, ' ')
                             .replace(/^.*\bNAME\s*[:\-]?\s*/i, '')
                             .trim();
-                        if (cleaned.length >= 4 && cleaned.length <= 80 && !/PHILIPPINES|REVENUE|INTERNAL/i.test(cleaned)) {
+                        if (cleaned.length >= 4 && cleaned.length <= 80 && !excludeEntity.test(cleaned)) {
                             entity = cleaned;
                             break;
                         }
@@ -2460,9 +2461,9 @@ Alpine.data('classifyDrawer', (items, classifications, indexesByClassification, 
         // Auto-detect External Reference No. (OCN, SEC/Company Reg No., Cert/Res/Ref/Invoice/OR No., TIN)
         if (! this.form.external_reference_number) {
             const refPatterns = [
-                /\bOCN\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{5,24})\b/i,
-                /\b(?:Company|SEC)\s+Reg(?:istration)?\.?\s*No\.?\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-]{4,28})\b/i,
-                /\b(?:Cert(?:ificate)?|Resolution|Permit|Document|Ref(?:erence)?|Invoice|O\.?R\.?|Receipt)\s*(?:No\.?|Number|#)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,28})\b/i,
+                /\bOCN\s*[:#\-_.,\s]*([A-Z0-9][A-Z0-9\-]{5,24})\b/i,
+                /\b(?:Company|SEC)\s+Reg(?:istration)?\.?\s*No\.?\s*[:#\-_.,\s]*([A-Z0-9][A-Z0-9\-]{4,28})\b/i,
+                /\b(?:Cert(?:ificate)?|Resolution|Permit|Document|Ref(?:erence)?|Invoice|O\.?R\.?|Receipt)\s*(?:No\.?|Number|#)\s*[:\-_.,\s]*([A-Z0-9][A-Z0-9\-\/]{2,28})\b/i,
                 /\b(\d{3}-\d{3}-\d{3}(?:-\d{3,5})?)\b/,
             ];
 

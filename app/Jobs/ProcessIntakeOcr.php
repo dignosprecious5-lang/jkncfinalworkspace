@@ -135,23 +135,24 @@ class ProcessIntakeOcr implements ShouldQueue
                     $detected = app(\App\Services\Records\DocumentIntelligenceService::class)->detect($item);
                     $updates = [];
 
+                    $isReRead = $this->recordFileId !== null;
                     $defaultStem = pathinfo((string) $masterFile->original_name, PATHINFO_FILENAME);
                     $currentTitle = trim((string) $item->title);
                     $isWatermarkTitle = (bool) preg_match('/^(?:camscanner|adobe\s*scan|tapscanner|scanned\s+(?:with|by)\b)/i', $currentTitle);
-                    if (! empty($detected['title']) && ($currentTitle === '' || strcasecmp($currentTitle, trim($defaultStem)) === 0 || $isWatermarkTitle)) {
+                    if (! empty($detected['title']) && ($isReRead || $currentTitle === '' || strcasecmp($currentTitle, trim($defaultStem)) === 0 || $isWatermarkTitle)) {
                         $updates['title'] = mb_substr((string) $detected['title'], 0, 255);
                     }
-                    if (blank($item->external_reference_number) && ! empty($detected['external_reference_number'])) {
+                    if (($isReRead || blank($item->external_reference_number)) && ! empty($detected['external_reference_number'])) {
                         $updates['external_reference_number'] = $detected['external_reference_number'];
                     }
-                    if (blank($item->suggested_classification_id) && ! empty($detected['classification_id'])) {
+                    if (($isReRead || blank($item->suggested_classification_id)) && ! empty($detected['classification_id'])) {
                         $updates['suggested_classification_id'] = $detected['classification_id'];
                         $updates['suggested_index_id'] = $detected['index_id'];
                     }
-                    if (blank($item->source) && ! empty($detected['source'])) {
+                    if (($isReRead || blank($item->source)) && ! empty($detected['source'])) {
                         $updates['source'] = $detected['source'];
                     }
-                    if (blank($item->document_date) && ! empty($detected['document_date'])) {
+                    if (($isReRead || blank($item->document_date)) && ! empty($detected['document_date'])) {
                         $updates['document_date'] = $detected['document_date'];
                     }
                     if (! empty($updates)) {
