@@ -33,6 +33,11 @@ use Tests\DealsMysqlTestCase;
 
 class DealArchivalTest extends DealsMysqlTestCase
 {
+    protected function refreshTestDatabase(): void
+    {
+        $this->assertDealsMysqlIsolationIdentity();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

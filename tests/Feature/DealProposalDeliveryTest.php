@@ -363,6 +363,7 @@ class DealProposalDeliveryTest extends DealsMysqlTestCase
             $fixture->table('deal_proposal_deliveries')->whereIn('id', [$first->id, $second->id])->delete();
             $fixture->table('deal_proposal_versions')->whereIn('id', [$firstVersion->id, $secondVersion->id])->delete();
             $fixture->table('deal_proposals')->whereIn('id', $proposalIds)->delete();
+            $fixture->table('deal_stage_histories')->whereIn('deal_id', $dealIds)->delete();
             $fixture->table('deals')->whereIn('id', $dealIds)->delete();
             $fixture->table('contacts')->whereIn('id', $contactIds)->delete();
             DB::purge('deals_claim_fixture');

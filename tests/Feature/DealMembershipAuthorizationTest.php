@@ -18,6 +18,11 @@ class DealMembershipAuthorizationTest extends DealsMysqlTestCase
     private Deal $deal;
     private DealMembershipService $memberships;
 
+    protected function refreshTestDatabase(): void
+    {
+        $this->assertDealsMysqlIsolationIdentity();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

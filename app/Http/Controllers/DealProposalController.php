@@ -735,12 +735,36 @@ class DealProposalController extends Controller
             ? (string) $issuedVersion->rendered_html
             : $this->resolveProposalDocumentHtml($this->documentData($deal, $proposal), $proposal->document_html, false);
 
+        $proposalLineItems = collect($issuedVersion?->resolved_proposal_data['line_items'] ?? ($proposal->line_items_snapshot ?? []))
+            ->map(function ($item, $idx): array {
+                $arr = is_array($item) ? $item : ['name' => (string) $item];
+                return [
+                    'id' => (string) ($arr['id'] ?? ('legacy-'.($idx + 1))),
+                    'name' => (string) ($arr['name'] ?? 'Commercial Scope Item'),
+                    'type' => strtoupper((string) ($arr['type'] ?? '')),
+                    'qty' => $arr['qty'] ?? null,
+                    'unit' => $arr['unit'] ?? '',
+                    'unit_price' => $arr['unit_price'] ?? ($arr['unitPrice'] ?? ($arr['price'] ?? 0)),
+                    'line_total' => $arr['line_total'] ?? ($arr['amount'] ?? 0),
+                ];
+            })
+            ->values();
+        $hasSavedItemDecisions = Schema::hasTable('deal_proposal_item_responses')
+            && ($issuedVersion
+                ? $proposal->itemResponses()->where('deal_proposal_version_id', $issuedVersion->id)->exists()
+                : $proposal->itemResponses()->exists());
+
         return response()->view('deals.proposal.client-form', [
             'deal' => $deal,
             'proposal' => $proposal,
+            'issuedVersion' => $issuedVersion,
+            'proposalLineItems' => $proposalLineItems,
+            'hasSavedItemDecisions' => $hasSavedItemDecisions,
             'proposalDocumentHtml' => $proposalDocumentHtml,
             'downloadUrl' => route('deals.proposal.client.download', ['token' => $token]),
             'approveUrl' => route('deals.proposal.client.approve', ['token' => $token]),
+            'declineUrl' => route('deals.proposal.client.decline', ['token' => $token]),
+            'itemDecisionsUrl' => route('deals.proposal.client.items', ['token' => $token]),
         ])->withHeaders($this->privateNoStoreHeaders());
     }
 
@@ -834,6 +858,140 @@ class DealProposalController extends Controller
         return redirect()
             ->route('deals.proposal.client.show', ['token' => $token])
             ->with('success', 'Proposal approved successfully. Thank you.');
+    }
+
+    public function declineClientProposal(Request $request, string $token): RedirectResponse
+    {
+        $proposal = $this->findProposalByClientToken($token);
+        $this->abortExpiredClientProposal($proposal);
+        $this->currentIssuedVersionForClient($proposal, $token);
+
+        $validated = $request->validate([
+            'client_name' => ['nullable', 'string', 'max:255'],
+            'decline_note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $proposalId = (int) $proposal->id;
+        $dealId = (int) $proposal->deal_id;
+        DB::transaction(function () use ($token, $validated, $proposalId, $dealId): void {
+            $deal = Deal::query()->lockForUpdate()->findOrFail($dealId);
+            abort_if($deal->isArchived(), 403, 'Archived Deals cannot be declined.');
+            $proposal = DealProposal::query()
+                ->whereKey($proposalId)
+                ->where('deal_id', $deal->id)
+                ->where('client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->abortExpiredClientProposal($proposal);
+            $issuedVersion = $this->currentIssuedVersionForClient($proposal, $token);
+            if ($proposal->client_submitted_at ?? false) {
+                return;
+            }
+
+            $clientName = trim((string) ($validated['client_name'] ?? '')) ?: $this->clientNameForDeal($deal);
+            $note = trim((string) ($validated['decline_note'] ?? '')) ?: null;
+
+            if ($issuedVersion) {
+                $idempotencyKey = 'client-declined-version-'.$issuedVersion->id;
+                $exists = DealProposalApprovalEvent::query()->where('idempotency_key', $idempotencyKey)->exists();
+                if ($exists) {
+                    abort(409, 'A client decision event already exists for this issued version.');
+                }
+                DealProposalApprovalEvent::query()->create([
+                    'deal_proposal_version_id' => $issuedVersion->id,
+                    'event_type' => 'client_declined',
+                    'idempotency_key' => $idempotencyKey,
+                    'occurred_at' => now(),
+                    'actor_type' => 'client',
+                    'actor_name' => $clientName,
+                    'note' => $note,
+                ]);
+            }
+
+            $proposal->forceFill(['status' => 'rejected', 'client_approved_by_name' => $clientName, 'client_approval_note' => $note])->save();
+            $deal->update(['proposal_decision' => 'Declined']);
+        });
+
+        return redirect()
+            ->route('deals.proposal.client.show', ['token' => $token])
+            ->with('success', 'Proposal response recorded.');
+    }
+
+    public function submitClientProposalItemDecisions(Request $request, string $token, \App\Services\DealProposalDecisions $decisions): RedirectResponse
+    {
+        $proposal = $this->findProposalByClientToken($token);
+        $this->abortExpiredClientProposal($proposal);
+        $this->currentIssuedVersionForClient($proposal, $token);
+
+        $validated = $request->validate([
+            'client_name' => ['nullable', 'string', 'max:255'],
+            'decisions' => ['required', 'array', 'min:1'],
+            'decisions.*.line_item_id' => ['required', 'string', 'max:255'],
+            'decisions.*.line_item_name' => ['nullable', 'string', 'max:255'],
+            'decisions.*.decision' => ['required', 'in:accepted,declined'],
+            'decisions.*.comment' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $proposalId = (int) $proposal->id;
+        $dealId = (int) $proposal->deal_id;
+        DB::transaction(function () use ($token, $validated, $proposalId, $dealId, $decisions): void {
+            $deal = Deal::query()->lockForUpdate()->findOrFail($dealId);
+            abort_if($deal->isArchived(), 403, 'Archived Deals cannot be modified.');
+            $proposal = DealProposal::query()
+                ->whereKey($proposalId)
+                ->where('deal_id', $deal->id)
+                ->where('client_access_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $this->abortExpiredClientProposal($proposal);
+            $issuedVersion = $this->currentIssuedVersionForClient($proposal, $token);
+            if ($proposal->client_submitted_at ?? false) {
+                abort(409, 'Client decisions have already been submitted for this proposal.');
+            }
+
+            $clientName = trim((string) ($validated['client_name'] ?? '')) ?: $this->clientNameForDeal($deal);
+            $now = now();
+
+            if ($issuedVersion) {
+                $idempotencyKey = 'client-items-version-'.$issuedVersion->id;
+                $existingEvent = DealProposalApprovalEvent::query()
+                    ->where('idempotency_key', $idempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+                if ($existingEvent) {
+                    abort(409, 'Client item decisions have already been submitted for this issued version.');
+                }
+                DealProposalApprovalEvent::query()->create([
+                    'deal_proposal_version_id' => $issuedVersion->id,
+                    'event_type' => 'client_item_decisions',
+                    'idempotency_key' => $idempotencyKey,
+                    'occurred_at' => $now,
+                    'actor_type' => 'client',
+                    'actor_name' => $clientName,
+                ]);
+            }
+
+            foreach ($validated['decisions'] as $entry) {
+                \App\Models\DealProposalItemResponse::create([
+                    'deal_proposal_id' => $proposal->id,
+                    'deal_proposal_version_id' => $issuedVersion?->id,
+                    'line_item_id' => $entry['line_item_id'],
+                    'line_item_name' => $entry['line_item_name'] ?? null,
+                    'decision' => $entry['decision'],
+                    'comment' => $entry['comment'] ?? null,
+                    'client_name' => $clientName,
+                    'responded_at' => $now,
+                ]);
+            }
+
+            $decisions->finalize($proposal, $clientName);
+        });
+
+        return redirect()
+            ->route('deals.proposal.client.show', ['token' => $token])
+            ->with('success', 'Item decisions submitted successfully.');
     }
 
     public function approveProposalAdmin(Request $request, Deal $deal): RedirectResponse

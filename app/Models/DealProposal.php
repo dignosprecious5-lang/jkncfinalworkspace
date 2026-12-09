@@ -40,6 +40,17 @@ class DealProposal extends Model
         'client_approved_at',
         'client_approved_by_name',
         'client_approval_note',
+        'line_items_snapshot',
+        'catalog_snapshot',
+        'handler_user_id',
+        'handler_name',
+        'handler_email',
+        'client_decision_status',
+        'client_submitted_at',
+        'client_submitted_email',
+        'decision_summary_snapshot',
+        'decision_notified_at',
+        'decision_notification_error',
         'quotation_status',
         'quotation_finance_file_path',
         'quotation_client_file_path',
@@ -66,6 +77,11 @@ class DealProposal extends Model
         'client_access_expires_at' => 'datetime',
         'client_form_sent_at' => 'datetime',
         'client_approved_at' => 'datetime',
+        'line_items_snapshot' => 'array',
+        'catalog_snapshot' => 'array',
+        'decision_summary_snapshot' => 'array',
+        'client_submitted_at' => 'datetime',
+        'decision_notified_at' => 'datetime',
         'quotation_finance_started_at' => 'datetime',
         'quotation_approved_at' => 'datetime',
         'invoice_generated_at' => 'datetime',
@@ -81,5 +97,10 @@ class DealProposal extends Model
     public function versions(): HasMany
     {
         return $this->hasMany(DealProposalVersion::class, 'deal_proposal_id');
+    }
+
+    public function itemResponses(): HasMany
+    {
+        return $this->hasMany(DealProposalItemResponse::class, 'deal_proposal_id');
     }
 }

@@ -35,6 +35,21 @@ class ProjectProvisioner
         return $this->defaultStartKycRequirements($project->deal, $project->contact, $project->company);
     }
 
+    public function resolveDealStartKyc(Deal $deal): array
+    {
+        $deal->loadMissing([
+            'contact',
+            'primaryContact',
+            'companyRecord.primaryContact',
+            'companyRecord.latestBif',
+        ]);
+
+        $contact = $deal->contact ?: ($deal->primaryContact ?: $deal->companyRecord?->primaryContact);
+        $company = $deal->companyRecord;
+
+        return $this->defaultStartKycRequirements($deal, $contact, $company);
+    }
+
     public function createFromApprovedDeal(Deal $deal): ?Project
     {
         return $this->createOrSyncFromDeal($deal);
