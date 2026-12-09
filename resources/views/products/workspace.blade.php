@@ -1593,7 +1593,9 @@ function checkEditClientTypeOther(select) {
 
            <tbody id="requirementTableBody" class="divide-y divide-slate-100">
     @forelse(($requirements ?? collect()) as $index => $requirement)
-        @php($requirementEditData = $requirement->only(["id", "name", "client_type", "source", "evidence_type", "is_mandatory", "validity_expiration", "instructions"]))
+        @php
+            $requirementEditData = $requirement->only(["id", "name", "client_type", "source", "evidence_type", "is_mandatory", "validity_expiration", "instructions"]);
+        @endphp
                     <tr>
                         {{-- Checkbox --}}
                         <td class="py-3 px-3 text-center">

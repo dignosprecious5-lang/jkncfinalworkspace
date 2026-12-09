@@ -2254,15 +2254,17 @@ public function updateCommercials(Request $request, $id)
         'payment_notes' => 'nullable|string|max:5000',
     ]);
 
-    $product->update($validated);
-$this->notifyAdminsOfProductUpdate($product);
+    $productColumns = array_flip(Schema::getColumnListing('products'));
+    $product->update(array_intersect_key($validated, $productColumns));
+    $this->notifyAdminsOfProductUpdate($product);
 
     return redirect()
-    ->route('products.workspace', [
-        'id' => $product->id,
-        'tab' => 7,
-    ])
-    ->with('success', 'Product commercials updated successfully.');
+        ->route('products.workspace', [
+            'id' => $product->id,
+            'tab' => 7,
+            'mode' => 'edit',
+        ])
+        ->with('success', 'Product commercials updated successfully.');
 }
     /*
     |--------------------------------------------------------------------------
