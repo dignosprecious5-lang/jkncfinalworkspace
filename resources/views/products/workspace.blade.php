@@ -14,32 +14,38 @@
 @endif
 
 
-<div class="w-full px-6 space-y-6">
-
-    {{-- BACK TO DASHBOARD --}}
-    <div class="flex justify-end mb-[-12px]">
-        <a href="{{ route('products.index') }}"
-           class="text-blue-600 hover:text-blue-800 text-xs font-semibold flex items-center space-x-1">
-            <span>&larr; Back to Dashboard</span>
-        </a>
+{{-- TOP WORKSPACE HEADER BAR (matching Service Workspace) --}}
+<div class="w-full bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center space-x-2 text-xs">
+        <span class="inline-flex items-center justify-center rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white tracking-wider">OR</span>
+        <span class="font-semibold text-slate-800">ORDO Products</span>
+        <span class="text-slate-400">/</span>
+        <span class="font-mono text-slate-500">{{ $product->sku ?? 'PRD-0001' }}</span>
     </div>
+    <a href="{{ route('products.index') }}"
+       class="text-blue-600 hover:text-blue-800 text-xs font-semibold inline-flex items-center space-x-1">
+        <span>&larr; Back to Dashboard</span>
+    </a>
+</div>
+
+<div class="max-w-7xl w-full mx-auto px-8 py-6 space-y-6">
 
     @if($canSubmitForApproval)
     {{-- COMPLETENESS GATE --}}
-    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div class="bg-white border border-slate-200 text-slate-800 px-4 py-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-4 shadow-sm">
 
         <div class="flex items-center space-x-2" id="completeness-message-container">
             <i id="completeness-icon"
-               class="fa-solid fa-triangle-exclamation text-slate-900 text-lg"></i>
+               class="fa-solid fa-triangle-exclamation text-slate-900 text-sm"></i>
 
-            <span id="completeness-text" class="text-slate-700 text-sm">
-                Completeness Gate Pending: Please complete all required sections to enable approval submission.
+            <span id="completeness-text" class="text-slate-700 text-xs">
+                <strong>Completeness Gate Pending:</strong> Please complete all required sections to enable approval submission.
             </span>
         </div>
 
         <div>
             <span id="incomplete-badge"
-                  class="px-3 py-1.5 bg-slate-100 text-slate-500 font-bold text-xs rounded-lg border border-slate-200 uppercase tracking-wider">
+                  class="text-[11px] font-bold text-slate-700 uppercase bg-slate-100 border border-slate-300 px-2.5 py-1 rounded tracking-wider">
                 Incomplete
             </span>
 
@@ -120,15 +126,15 @@
                     {{ $product->name ?? 'Product Name' }}
                 </h1>
 
-                @if(request('mode') === 'view')
-                    <span class="bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-1 rounded text-[11px] font-semibold flex items-center">
+                @if($isViewOnly)
+                    <span class="bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center">
                         <i class="fa-solid fa-eye text-[9px] mr-1"></i>
-                        View Only Mode
+                        READ ONLY MODE
                     </span>
                 @else
-                    <span class="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded text-[11px] font-semibold flex items-center">
-                        <i class="fa-solid fa-pen-to-square text-[9px] mr-1"></i>
-                        Editing Mode
+                    <span class="bg-white text-slate-700 border border-slate-300 px-2.5 py-1 rounded text-xs font-semibold inline-flex items-center">
+                        <i class="fa-solid fa-pen-to-square text-[10px] mr-1"></i>
+                        EDITING MODE
                     </span>
                 @endif
 
@@ -141,17 +147,17 @@
                 </span>
 
                 <span class="px-3 py-1 bg-slate-50 text-slate-600 rounded font-semibold text-xs border border-slate-200">
-                    Version V1.0
+                    Version {{ $currentVersion?->version_number ?? 'V1.0' }}
                 </span>
 
-                @if(request('mode') === 'view')
-                    <a href="?mode=edit"
-                       class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg transition shadow-sm inline-flex items-center space-x-1">
+                @if($isViewOnly)
+                    <a href="{{ request()->fullUrlWithQuery(['mode' => 'edit']) }}"
+                       class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition inline-flex items-center space-x-1">
                         <i class="fa-solid fa-pen-to-square"></i>
                         <span>Edit Workspace</span>
                     </a>
                 @else
-                    <a href="?mode=view"
+                    <a href="{{ request()->fullUrlWithQuery(['mode' => 'view']) }}"
                        class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition shadow-sm inline-flex items-center space-x-1">
                         <i class="fa-solid fa-eye text-slate-400"></i>
                         <span>View Only</span>

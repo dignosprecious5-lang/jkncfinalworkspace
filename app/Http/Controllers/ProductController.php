@@ -645,13 +645,14 @@ if (Schema::hasTable('product_audit_logs')) {
 |--------------------------------------------------------------------------
 */
 
-$mode = $request->query('mode', 'edit');
+$mode = $request->query('mode', 'view');
 $canEditCatalog = $request->user()->isAdmin() || $request->user()->isSuperAdmin() || $request->user()->hasPermission('create_sales_marketing');
 $isViewOnly = $mode === 'view' || ! $canEditCatalog;
 if ($isViewOnly) { $mode = 'view'; }
 $status = strtolower(str_replace(' ', '_', trim((string) $product->status)));
+$versionStatus = strtolower((string) ($currentVersion?->status ?? 'draft'));
 $canSubmitForApproval = in_array($status, ['draft', 'incomplete', 'rejected'], true)
-    && in_array($currentVersion?->status, ['draft', 'rejected'], true);
+    && in_array($versionStatus, ['draft', 'incomplete', 'rejected'], true);
 $canApprove = $request->user()->canApprove();
 
 /*

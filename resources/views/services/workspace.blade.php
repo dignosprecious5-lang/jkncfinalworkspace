@@ -242,10 +242,15 @@
         : '#';
 @endphp
 
-<div class="flex justify-end px-4 pt-4 sm:px-6 lg:px-8">
-    <a href="{{ $dashboardUrl }}" class="text-xs text-blue-600 hover:underline inline-flex items-center gap-1">
-        <i class="fa-solid fa-arrow-left"></i>
-        <span>Back to Dashboard</span>
+<div class="w-full bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center space-x-2 text-xs">
+        <span class="inline-flex items-center justify-center rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white tracking-wider">OR</span>
+        <span class="font-semibold text-slate-800">ORDO Services</span>
+        <span class="text-slate-400">/</span>
+        <span class="font-mono text-slate-500">{{ $service->service_code ?? 'SVC-0001' }}</span>
+    </div>
+    <a href="{{ $dashboardUrl }}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1">
+        <span>&larr; Back to Dashboard</span>
     </a>
 </div>
            <!-- Root Workspace Container -->
