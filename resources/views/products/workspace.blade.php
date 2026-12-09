@@ -9626,7 +9626,11 @@ document.addEventListener(
     UPDATED CHECKMARK & APPROVAL GATE (Steps 1 to 10 Only)
 ========================================================== */
 document.addEventListener('DOMContentLoaded', function() {
+    const completedSteps = new Set();
+
     function evaluateWorkspaceSteps() {
+        completedSteps.clear();
+
         // STEP 1: Overview
         const step1Field = document.querySelector('textarea[name="internal_description"]');
         if (step1Field && step1Field.value.trim() !== '') {
@@ -9639,9 +9643,10 @@ document.addEventListener('DOMContentLoaded', function() {
             markStepAsCompleted(2);
         }
 
-        // STEP 3: Inventory Specs (Hindi magse-select kung blangko o may 'Select')
+        // STEP 3: Inventory Specs (Non-Inventory / Service products auto-complete since unit_measure is disabled)
         const step3Field = document.querySelector('select[name="unit_measure"]');
-        if (step3Field && step3Field.value.trim() !== '' && !step3Field.value.toLowerCase().includes('select')) {
+        const isNonInventoryProduct = @js(strtolower(trim((string) ($product->inventory_type ?? ''))) === 'non-inventory' || strtolower(trim((string) ($product->product_type ?? ''))) === 'service');
+        if (isNonInventoryProduct || (step3Field && (step3Field.disabled || (step3Field.value.trim() !== '' && !step3Field.value.toLowerCase().includes('select'))))) {
             markStepAsCompleted(3);
         }
 
@@ -9663,11 +9668,11 @@ document.addEventListener('DOMContentLoaded', function() {
             markStepAsCompleted(6);
         }
 
-       // STEP 7: Engagement
-const step7Field = document.getElementById('recurrence_frequency_select'); // o kung ano man ang ID ng recurrence frequency sa HTML mo
-if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCase().includes('select')) {
-    markStepAsCompleted(7);
-}
+        // STEP 7: Engagement
+        const step7Field = document.getElementById('recurrence_frequency_select');
+        if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCase().includes('select')) {
+            markStepAsCompleted(7);
+        }
 
         // STEP 8: Reporting
         const step8Field = document.querySelector('select[name="reporting_frequency"]');
@@ -9682,9 +9687,10 @@ if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCas
         }
 
         // STEP 10: Terms
+        const serverTermsCount = {{ ($product->terms ?? collect())->count() }};
         const termsCards = document.querySelectorAll('#workspace-panel-10 .space-y-3 > div:not(.text-center)');
         const emptyMsg = document.querySelector('#workspace-panel-10 .space-y-3 .text-center');
-        if (termsCards.length > 0 && !emptyMsg) {
+        if (serverTermsCount > 0 || (termsCards.length > 0 && !emptyMsg)) {
             markStepAsCompleted(10);
         }
 
@@ -9693,9 +9699,13 @@ if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCas
     }
 
     function markStepAsCompleted(stepNum) {
+        completedSteps.add(stepNum);
+
         const pipeCircle = document.getElementById(`pipe-step-${stepNum}`);
-        if (pipeCircle && !pipeCircle.classList.contains('bg-blue-600')) {
-            pipeCircle.className = "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition shadow-sm bg-blue-600 text-white";
+        if (pipeCircle) {
+            if (!pipeCircle.classList.contains('ring-4')) {
+                pipeCircle.className = "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition shadow-sm bg-blue-600 text-white";
+            }
             pipeCircle.innerHTML = '<i class="fa-solid fa-check text-xs"></i>';
         }
 
@@ -9710,8 +9720,7 @@ if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCas
     function checkAllStepsFinished() {
         let allDone = true;
         for (let i = 1; i <= 10; i++) {
-            const circle = document.getElementById(`pipe-step-${i}`);
-            if (!circle || !circle.classList.contains('bg-blue-600')) {
+            if (!completedSteps.has(i)) {
                 allDone = false;
                 break;
             }

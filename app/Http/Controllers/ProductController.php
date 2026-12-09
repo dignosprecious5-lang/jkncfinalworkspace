@@ -2706,12 +2706,20 @@ public function submitApproval($id)
             ->lockForUpdate()
             ->first();
 
-        abort_unless($version, 409, 'No active product version is available for approval.');
+        if (!$version) {
+            $version = $product->versions()->create([
+                'version_number' => 'V1.0',
+                'is_active' => true,
+                'status' => 'draft',
+                'change_summary' => 'Initial product version',
+            ]);
+        }
 
         $status = strtolower(str_replace(' ', '_', trim((string) $product->status)));
+        $versionStatus = strtolower(str_replace(' ', '_', trim((string) $version->status)));
         abort_unless(
-            in_array($status, ['draft', 'incomplete', 'rejected'], true)
-                && in_array($version->status, ['draft', 'rejected'], true),
+            in_array($status, ['draft', 'incomplete', 'rejected', ''], true)
+                && in_array($versionStatus, ['draft', 'incomplete', 'rejected', ''], true),
             409,
             'This product cannot be submitted from its current status.'
         );
