@@ -4,6 +4,9 @@
 @php
     use App\Models\TermsTemplate;
 
+    $catalogMetrics = $catalogAnalytics['metrics'] ?? [];
+    extract($catalogMetrics, EXTR_SKIP);
+
     // Mode
     $mode = $mode ?? request('mode', 'view');
     $isViewOnly = $mode === 'view';

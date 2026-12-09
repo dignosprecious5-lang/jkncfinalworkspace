@@ -847,6 +847,13 @@ class ServiceController extends Controller implements HasMiddleware
 
         $version = $activeVersion;
 
+        $analyticsDates = $request->validate([
+            'usage_from' => ['nullable', 'date_format:Y-m-d'],
+            'usage_to' => ['nullable', 'date_format:Y-m-d', \Illuminate\Validation\Rule::when($request->filled('usage_from'), 'after_or_equal:usage_from')],
+        ]);
+        $catalogAnalytics = app(\App\Services\CatalogUsageAnalytics::class)
+            ->forCatalogItem('service', (int) $service->id, $analyticsDates['usage_from'] ?? null, $analyticsDates['usage_to'] ?? null);
+
         /*
         |--------------------------------------------------------------------------
         | RETURN WORKSPACE
@@ -857,6 +864,7 @@ class ServiceController extends Controller implements HasMiddleware
             'services.workspace',
             compact(
                 'service',
+                'catalogAnalytics',
                 'activeVersion',
                 'version',
                 'versions',
