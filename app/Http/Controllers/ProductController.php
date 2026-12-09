@@ -2874,17 +2874,43 @@ public function duplicate($id)
 {
     $product = \App\Models\Product::findOrFail($id);
 
-    // Kopyahin ang produkto
     $newProduct = $product->replicate();
-    $newProduct->name = $product->name . ' (Copy)';
+    $newProduct->name = ($product->name ?: 'Product') . ' (Copy)';
+    $newProduct->status = 'draft';
 
-    // Gumawa ng bagong unique SKU para hindi magka-conflict sa database
-    $latestId = \App\Models\Product::max('id') + 1;
-    $newProduct->sku = 'PRD-' . sprintf('%04d', $latestId);
+    if (Schema::hasColumn('products', 'approved_by')) {
+        $newProduct->approved_by = null;
+    }
+    if (Schema::hasColumn('products', 'approved_at')) {
+        $newProduct->approved_at = null;
+    }
+
+    // Generate a guaranteed-unique SKU
+    $nextNum = ((int) \App\Models\Product::max('id')) + 1;
+    do {
+        $candidateSku = 'PRD-' . sprintf('%04d', $nextNum);
+        $nextNum++;
+    } while (\App\Models\Product::where('sku', $candidateSku)->exists());
+    $newProduct->sku = $candidateSku;
+
+    // Generate a guaranteed-unique 5-digit product_id (varchar(5))
+    if (Schema::hasColumn('products', 'product_id')) {
+        do {
+            $candidateProductId = (string) random_int(10000, 99999);
+        } while (\App\Models\Product::where('product_id', $candidateProductId)->exists());
+        $newProduct->product_id = $candidateProductId;
+    }
 
     $newProduct->save();
 
-  $this->notifyAdminsOfProductUpdate($product);
+    if (method_exists($newProduct, 'versions')) {
+        $newProduct->versions()->create([
+            'version_number' => 'V1.0',
+            'is_active' => true,
+            'status' => 'draft',
+            'change_summary' => 'Duplicated from ' . ($product->sku ?: ('Product #' . $product->id)),
+        ]);
+    }
 
     return redirect()->route('products.index')->with('success', 'Product duplicated successfully.');
 }

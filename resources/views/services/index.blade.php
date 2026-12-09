@@ -430,6 +430,7 @@
                                                     <button type="submit" class="w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100 cursor-pointer">Duplicate Service</button>
                                                 </form>
                                             @endif
+                                            <a href="{{ route('services.workspace', ['service' => $id, 'mode' => 'view', 'tab' => 'usage_performance']) }}" class="block px-3 py-1.5 text-slate-700 hover:bg-slate-100">Usage &amp; Performance</a>
                                         </div>
                                         
                                     
