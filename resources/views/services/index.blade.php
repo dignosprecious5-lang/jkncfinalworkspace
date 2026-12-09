@@ -182,7 +182,10 @@
 </div>
 
 {{-- 6. Dashboard Filters Bar --}}
-<form method="GET" action="{{ route('services.index') }}" class="mb-5 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-5">
+<form x-data="{ timer: null, submit() { this.$el.submit(); }, debounced() { clearTimeout(this.timer); this.timer = setTimeout(() => this.submit(), 350); } }"
+      @change="if ($event.target.matches('select, input[type=date]')) submit()"
+      @input="if ($event.target.matches('input[name=search]')) debounced()"
+      method="GET" action="{{ route('services.index') }}" class="mb-5 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div class="flex flex-wrap items-center gap-3">
             <span class="font-bold text-slate-800 text-sm">Dashboard Filters</span>
@@ -224,8 +227,7 @@
             </select>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-2">
-            <a href="{{ route('services.index') }}" class="text-slate-500 hover:text-slate-700 text-sm font-medium px-3 py-2">Reset</a>
-            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg shadow-sm cursor-pointer">Apply Filters</button>
+            <a href="{{ route('services.index') }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Reset</a>
         </div>
     </div>
 

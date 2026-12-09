@@ -177,6 +177,9 @@
     ROW 1: DASHBOARD FILTERS + DATE RANGE
 ========================================================== --}}
 <form
+    x-data="{ timer: null, submit() { this.$el.submit(); }, debounced() { clearTimeout(this.timer); this.timer = setTimeout(() => this.submit(), 350); } }"
+    @change="if ($event.target.matches('select, input[type=date]')) submit()"
+    @input="if ($event.target.matches('input[name=search]')) debounced()"
     method="GET"
     action="{{ route('products.index') }}"
     class="mb-5 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-5"
@@ -475,13 +478,6 @@
             >
                 Reset
             </a>
-
-            <button
-                type="submit"
-                class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-lg shadow-sm transition cursor-pointer"
-            >
-                Apply Filters
-            </button>
 
         </div>
 
