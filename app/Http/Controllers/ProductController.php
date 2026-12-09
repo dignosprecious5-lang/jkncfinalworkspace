@@ -2612,50 +2612,9 @@ $this->notifyAdminsOfProductUpdate($product);
 
 private function notifyAdminsOfProductUpdate(Product $product): void
 {
-    $actor = auth()->user();
-    $updatedBy = $actor?->name ?? 'A user';
-
-    // Kunin ang mga admin/manager
-    $recipients = User::query()
-        ->whereIn('role', ['admin', 'manager'])
-        ->get();
-
-    // Kung nakalog-in ang user at wala pa siya sa listahan ng mga recipients, idagdag natin siya
-    if ($actor && !$recipients->contains('id', $actor->id)) {
-        $recipients->push($actor);
-    }
-
-    \Log::info('Product workspace notification attempt', [
-        'product_id' => $product->id,
-        'recipient_count' => $recipients->count(),
-    ]);
-
-    foreach ($recipients as $recipient) {
-        try {
-            $recipient->notify(
-                new WorkspaceUpdatedNotification(
-                    'Product',
-                    $product->id,
-                    $product->name
-                        ?? $product->short_name
-                        ?? 'Product #' . $product->id,
-                    $updatedBy,
-                    route('products.workspace', ['id' => $product->id])
-                )
-            );
-
-            \Log::info('Product workspace notification sent', [
-                'product_id' => $product->id,
-                'recipient_id' => $recipient->id,
-            ]);
-        } catch (\Throwable $e) {
-            \Log::error('Product workspace notification failed', [
-                'product_id' => $product->id,
-                'recipient_id' => $recipient->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
+    // Disabled routine workspace edit spam: in-app & email notifications are
+    // dispatched by the Automation Reminder engine according to notification_channel.
+    return;
 }
 
 
