@@ -4,6 +4,9 @@
 @php
     use App\Models\TermsTemplate;
 
+    $catalogMetrics = $catalogAnalytics['metrics'] ?? [];
+    extract($catalogMetrics, EXTR_SKIP);
+
     // Mode
     $mode = $mode ?? request('mode', 'view');
     $isViewOnly = $mode === 'view';
@@ -242,10 +245,14 @@
         : '#';
 @endphp
 
-<div class="flex justify-end px-4 pt-4 sm:px-6 lg:px-8">
-    <a href="{{ $dashboardUrl }}" class="text-xs text-blue-600 hover:underline inline-flex items-center gap-1">
-        <i class="fa-solid fa-arrow-left"></i>
-        <span>Back to Dashboard</span>
+<div class="w-full bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center space-x-2 text-xs">
+        <span class="font-semibold text-slate-800">Services</span>
+        <span class="text-slate-400">/</span>
+        <span class="font-mono text-slate-500">{{ $service->service_code ?? 'SVC-0001' }}</span>
+    </div>
+    <a href="{{ $dashboardUrl }}" class="text-xs font-semibold text-blue-600 hover:text-blue-800 inline-flex items-center gap-1">
+        <span>&larr; Back to Dashboard</span>
     </a>
 </div>
            <!-- Root Workspace Container -->
@@ -358,42 +365,10 @@
         <strong>Rejection reason:</strong> {{ $service->rejection_reason }}
     </div>
 @endif
-@if($isPendingApproval && $canApprove)
-    <div class="bg-white border border-blue-200 text-slate-900 px-4 py-4 rounded-lg text-xs shadow-sm space-y-3">
-        <div>
-            <p class="font-bold text-slate-900">Pending Approval</p>
-            <p class="text-slate-600 mt-1">Review this submission and record your decision.</p>
-        </div>
-        <div class="flex flex-wrap items-start gap-3">
-            <form action="{{ route('services.approve', $service->id) }}" method="POST">
-                @csrf
-                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded transition shadow-sm">
-                    Approve
-                </button>
-            </form>
-            <details class="flex-1 min-w-[260px]" @if($errors->has('rejection_reason')) open @endif>
-                <summary class="inline-flex items-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded transition shadow-sm cursor-pointer list-none">
-                    Reject
-                </summary>
-                <form action="{{ route('services.reject', $service->id) }}" method="POST" class="mt-3 space-y-2">
-                    @csrf
-                    <label for="service-rejection-reason" class="block text-xs font-semibold text-black">Optional comment</label>
-                    <textarea id="service-rejection-reason" name="rejection_reason" rows="2" maxlength="2000"
-                              class="w-full border border-blue-300 rounded-lg p-2 text-xs text-black focus:border-blue-500 focus:ring-blue-500"
-                              placeholder="Add a comment if needed.">{{ old('rejection_reason') }}</textarea>
-                    @error('rejection_reason')
-                        <p class="text-xs text-blue-700">{{ $message }}</p>
-                    @enderror
-                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded transition shadow-sm">
-                        Confirm Reject
-                    </button>
-                </form>
-            </details>
-        </div>
-    </div>
-@elseif($isPendingApproval)
+@if($isPendingApproval)
     <div class="bg-white border border-blue-200 text-slate-900 px-4 py-3 rounded-lg text-xs shadow-sm">
-        This service is pending approval.
+        <p class="font-bold text-slate-900">Pending Approval</p>
+        <p class="text-slate-600 mt-1">This service has been submitted and is awaiting review in the Admin Dashboard.</p>
     </div>
 @elseif($allSectionsComplete && $canSubmitForApproval)
     <div class="bg-white border border-blue-300 text-slate-800 px-4 py-3 rounded-lg text-xs flex justify-between items-center shadow-sm relative z-30 pointer-events-auto">
@@ -2796,7 +2771,8 @@ class="text-slate-900 hover:text-black hover:underline cursor-pointer text-left 
                                     <input type="hidden" name="is_mandatory" value="{{ $global->is_mandatory ?? 1 }}">
                                     <button type="submit" class="bg-slate-100 hover:bg-slate-200 text-slate-900 px-3 py-1.5 rounded font-semibold transition cursor-pointer">Apply</button>
                                 </form>
-                              <form action="{{ route('global-requirements.destroy', $global->id) }}"
+                              @if(Route::has('services.global_requirements.destroy'))
+                              <form action="{{ route('services.global_requirements.destroy', $global->id) }}"
       method="POST"
       class="inline"
       onsubmit="return confirm('Are you sure you want to delete this template?');">
@@ -2808,6 +2784,7 @@ class="text-slate-900 hover:text-black hover:underline cursor-pointer text-left 
         Delete
     </button>
 </form>
+                              @endif
                             </div>
                         </div>
                     @empty

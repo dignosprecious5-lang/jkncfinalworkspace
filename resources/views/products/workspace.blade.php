@@ -1,4 +1,4 @@
-﻿@extends('layouts.app')
+@extends('layouts.app')
 
 @section('content')
 @php
@@ -14,32 +14,37 @@
 @endif
 
 
-<div class="w-full px-6 space-y-6">
-
-    {{-- BACK TO DASHBOARD --}}
-    <div class="flex justify-end mb-[-12px]">
-        <a href="{{ route('products.index') }}"
-           class="text-blue-600 hover:text-blue-800 text-xs font-semibold flex items-center space-x-1">
-            <span>&larr; Back to Dashboard</span>
-        </a>
+{{-- TOP WORKSPACE HEADER BAR (matching Service Workspace) --}}
+<div class="w-full bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center space-x-2 text-xs">
+        <span class="font-semibold text-slate-800">Products</span>
+        <span class="text-slate-400">/</span>
+        <span class="font-mono text-slate-500">{{ $product->sku ?? 'PRD-0001' }}</span>
     </div>
+    <a href="{{ route('products.index') }}"
+       class="text-blue-600 hover:text-blue-800 text-xs font-semibold inline-flex items-center space-x-1">
+        <span>&larr; Back to Dashboard</span>
+    </a>
+</div>
+
+<div class="max-w-7xl w-full mx-auto px-8 py-6 space-y-6">
 
     @if($canSubmitForApproval)
     {{-- COMPLETENESS GATE --}}
-    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div class="bg-white border border-slate-200 text-slate-800 px-4 py-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-4 shadow-sm">
 
         <div class="flex items-center space-x-2" id="completeness-message-container">
             <i id="completeness-icon"
-               class="fa-solid fa-triangle-exclamation text-slate-900 text-lg"></i>
+               class="fa-solid fa-triangle-exclamation text-slate-900 text-sm"></i>
 
-            <span id="completeness-text" class="text-slate-700 text-sm">
-                Completeness Gate Pending: Please complete all required sections to enable approval submission.
+            <span id="completeness-text" class="text-slate-700 text-xs">
+                <strong>Completeness Gate Pending:</strong> Please complete all required sections to enable approval submission.
             </span>
         </div>
 
         <div>
             <span id="incomplete-badge"
-                  class="px-3 py-1.5 bg-slate-100 text-slate-500 font-bold text-xs rounded-lg border border-slate-200 uppercase tracking-wider">
+                  class="text-[11px] font-bold text-slate-700 uppercase bg-slate-100 border border-slate-300 px-2.5 py-1 rounded tracking-wider">
                 Incomplete
             </span>
 
@@ -62,40 +67,10 @@
     </div>
     @endif
 
-    @if(strtolower(str_replace(' ', '_', trim((string) $product->status))) === 'pending_approval' && $canApprove)
-        <div data-approval-action class="bg-white p-4 rounded-xl border border-blue-200 shadow-sm space-y-3">
-            <div>
-                <h2 class="text-sm font-bold text-slate-900">Pending Approval</h2>
-                <p class="text-xs text-slate-600 mt-1">Review this submission and record your decision.</p>
-            </div>
-
-            <div class="flex flex-wrap items-start gap-3">
-                <form action="{{ route('products.approve', $product->id) }}" method="POST">
-                    @csrf
-                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
-                        Approve
-                    </button>
-                </form>
-
-                <details class="flex-1 min-w-[260px]" @if($errors->has('rejection_reason')) open @endif>
-                    <summary class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-sm cursor-pointer list-none">
-                        Reject
-                    </summary>
-                    <form action="{{ route('products.reject', $product->id) }}" method="POST" class="mt-3 space-y-2">
-                        @csrf
-                        <label for="product-rejection-reason" class="block text-xs font-semibold text-black">Optional comment</label>
-                        <textarea id="product-rejection-reason" name="rejection_reason" rows="2" maxlength="2000"
-                                  class="w-full border border-blue-300 rounded-lg p-2 text-xs text-black focus:border-blue-500 focus:ring-blue-500"
-                                  placeholder="Add a comment if needed.">{{ old('rejection_reason') }}</textarea>
-                        @error('rejection_reason')
-                            <p class="text-xs text-blue-700">{{ $message }}</p>
-                        @enderror
-                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
-                            Confirm Reject
-                        </button>
-                    </form>
-                </details>
-            </div>
+    @if(in_array(strtolower(str_replace(' ', '_', trim((string) $product->status))), ['pending_approval', 'for_approval'], true))
+        <div class="bg-white p-4 rounded-xl border border-blue-200 shadow-sm">
+            <h2 class="text-sm font-bold text-slate-900">Pending Approval</h2>
+            <p class="text-xs text-slate-600 mt-1">This product has been submitted and is awaiting review in the Admin Dashboard.</p>
         </div>
     @endif
 
@@ -120,15 +95,15 @@
                     {{ $product->name ?? 'Product Name' }}
                 </h1>
 
-                @if(request('mode') === 'view')
-                    <span class="bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-1 rounded text-[11px] font-semibold flex items-center">
+                @if($isViewOnly)
+                    <span class="bg-slate-100 text-slate-700 border border-slate-300 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider inline-flex items-center">
                         <i class="fa-solid fa-eye text-[9px] mr-1"></i>
-                        View Only Mode
+                        READ ONLY MODE
                     </span>
                 @else
-                    <span class="bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded text-[11px] font-semibold flex items-center">
-                        <i class="fa-solid fa-pen-to-square text-[9px] mr-1"></i>
-                        Editing Mode
+                    <span class="bg-white text-slate-700 border border-slate-300 px-2.5 py-1 rounded text-xs font-semibold inline-flex items-center">
+                        <i class="fa-solid fa-pen-to-square text-[10px] mr-1"></i>
+                        EDITING MODE
                     </span>
                 @endif
 
@@ -141,17 +116,17 @@
                 </span>
 
                 <span class="px-3 py-1 bg-slate-50 text-slate-600 rounded font-semibold text-xs border border-slate-200">
-                    Version V1.0
+                    Version {{ $currentVersion?->version_number ?? 'V1.0' }}
                 </span>
 
-                @if(request('mode') === 'view')
-                    <a href="?mode=edit"
-                       class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-lg transition shadow-sm inline-flex items-center space-x-1">
+                @if($isViewOnly)
+                    <a href="{{ request()->fullUrlWithQuery(['mode' => 'edit']) }}"
+                       class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition inline-flex items-center space-x-1">
                         <i class="fa-solid fa-pen-to-square"></i>
                         <span>Edit Workspace</span>
                     </a>
                 @else
-                    <a href="?mode=view"
+                    <a href="{{ request()->fullUrlWithQuery(['mode' => 'view']) }}"
                        class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs rounded-lg transition shadow-sm inline-flex items-center space-x-1">
                         <i class="fa-solid fa-eye text-slate-400"></i>
                         <span>View Only</span>
@@ -1588,7 +1563,9 @@ function checkEditClientTypeOther(select) {
 
            <tbody id="requirementTableBody" class="divide-y divide-slate-100">
     @forelse(($requirements ?? collect()) as $index => $requirement)
-        @php($requirementEditData = $requirement->only(["id", "name", "client_type", "source", "evidence_type", "is_mandatory", "validity_expiration", "instructions"]))
+        @php
+            $requirementEditData = $requirement->only(["id", "name", "client_type", "source", "evidence_type", "is_mandatory", "validity_expiration", "instructions"]);
+        @endphp
                     <tr>
                         {{-- Checkbox --}}
                         <td class="py-3 px-3 text-center">
@@ -8295,24 +8272,6 @@ function openEditTermModal(termId, title, scope, content, updateUrl) {
     </div>
 
 
-    <div class="text-xs text-slate-600 space-y-2">
-        <p>Current proposal versions are counted once per proposal. Accepted items are counted separately. Values use saved item prices; billed and collected revenue require direct product linkage.</p>
-        <p>Approved proposals: <strong>{{ $approvedProposalsCount ?? 'Unavailable' }}</strong> ? Active engagements: <strong>{{ $activeEngagementsCount ?? 'Unavailable' }}</strong> ? Completed engagements: <strong>{{ $completedEngagementsCount ?? 'Unavailable' }}</strong></p>
-        @foreach (($catalogAnalytics['sources'] ?? []) as $source)
-            @if (($source['state'] ?? '') !== 'connected')
-                <p>{{ $source['label'] }}: {{ $source['detail'] }}</p>
-            @endif
-        @endforeach
-        @if (!empty($catalogAnalytics['usageOverTime']))
-            <p>Deals by month: @foreach ($catalogAnalytics['usageOverTime'] as $month => $count) {{ $month }}: {{ $count }}{{ !$loop->last ? ' | ' : '' }} @endforeach</p>
-        @endif
-    </div>
-    <form method="GET" action="{{ route('products.workspace', $product->id) }}" class="flex flex-wrap items-end gap-3 text-xs">
-        <input type="hidden" name="tab" value="11"><input type="hidden" name="mode" value="{{ $mode }}">
-        <label>Created from<input type="date" name="usage_from" value="{{ request('usage_from') }}" class="block border border-slate-300 rounded-lg p-2"></label>
-        <label>Created through<input type="date" name="usage_to" value="{{ request('usage_to') }}" class="block border border-slate-300 rounded-lg p-2"></label>
-        <button class="bg-blue-600 text-white rounded-lg px-4 py-2">Apply dates</button>
-    </form>
     <!-- USAGE & COMMERCIAL PERFORMANCE -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
 
@@ -9637,7 +9596,11 @@ document.addEventListener(
     UPDATED CHECKMARK & APPROVAL GATE (Steps 1 to 10 Only)
 ========================================================== */
 document.addEventListener('DOMContentLoaded', function() {
+    const completedSteps = new Set();
+
     function evaluateWorkspaceSteps() {
+        completedSteps.clear();
+
         // STEP 1: Overview
         const step1Field = document.querySelector('textarea[name="internal_description"]');
         if (step1Field && step1Field.value.trim() !== '') {
@@ -9650,9 +9613,10 @@ document.addEventListener('DOMContentLoaded', function() {
             markStepAsCompleted(2);
         }
 
-        // STEP 3: Inventory Specs (Hindi magse-select kung blangko o may 'Select')
+        // STEP 3: Inventory Specs (Non-Inventory / Service products auto-complete since unit_measure is disabled)
         const step3Field = document.querySelector('select[name="unit_measure"]');
-        if (step3Field && step3Field.value.trim() !== '' && !step3Field.value.toLowerCase().includes('select')) {
+        const isNonInventoryProduct = @js(strtolower(trim((string) ($product->inventory_type ?? ''))) === 'non-inventory' || strtolower(trim((string) ($product->product_type ?? ''))) === 'service');
+        if (isNonInventoryProduct || (step3Field && (step3Field.disabled || (step3Field.value.trim() !== '' && !step3Field.value.toLowerCase().includes('select'))))) {
             markStepAsCompleted(3);
         }
 
@@ -9674,11 +9638,11 @@ document.addEventListener('DOMContentLoaded', function() {
             markStepAsCompleted(6);
         }
 
-       // STEP 7: Engagement
-const step7Field = document.getElementById('recurrence_frequency_select'); // o kung ano man ang ID ng recurrence frequency sa HTML mo
-if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCase().includes('select')) {
-    markStepAsCompleted(7);
-}
+        // STEP 7: Engagement
+        const step7Field = document.getElementById('recurrence_frequency_select');
+        if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCase().includes('select')) {
+            markStepAsCompleted(7);
+        }
 
         // STEP 8: Reporting
         const step8Field = document.querySelector('select[name="reporting_frequency"]');
@@ -9693,9 +9657,10 @@ if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCas
         }
 
         // STEP 10: Terms
+        const serverTermsCount = {{ ($product->terms ?? collect())->count() }};
         const termsCards = document.querySelectorAll('#workspace-panel-10 .space-y-3 > div:not(.text-center)');
         const emptyMsg = document.querySelector('#workspace-panel-10 .space-y-3 .text-center');
-        if (termsCards.length > 0 && !emptyMsg) {
+        if (serverTermsCount > 0 || (termsCards.length > 0 && !emptyMsg)) {
             markStepAsCompleted(10);
         }
 
@@ -9704,9 +9669,13 @@ if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCas
     }
 
     function markStepAsCompleted(stepNum) {
+        completedSteps.add(stepNum);
+
         const pipeCircle = document.getElementById(`pipe-step-${stepNum}`);
-        if (pipeCircle && !pipeCircle.classList.contains('bg-blue-600')) {
-            pipeCircle.className = "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition shadow-sm bg-blue-600 text-white";
+        if (pipeCircle) {
+            if (!pipeCircle.classList.contains('ring-4')) {
+                pipeCircle.className = "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition shadow-sm bg-blue-600 text-white";
+            }
             pipeCircle.innerHTML = '<i class="fa-solid fa-check text-xs"></i>';
         }
 
@@ -9721,8 +9690,7 @@ if (step7Field && step7Field.value.trim() !== '' && !step7Field.value.toLowerCas
     function checkAllStepsFinished() {
         let allDone = true;
         for (let i = 1; i <= 10; i++) {
-            const circle = document.getElementById(`pipe-step-${i}`);
-            if (!circle || !circle.classList.contains('bg-blue-600')) {
+            if (!completedSteps.has(i)) {
                 allDone = false;
                 break;
             }

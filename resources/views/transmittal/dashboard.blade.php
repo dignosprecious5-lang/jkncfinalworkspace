@@ -130,8 +130,7 @@
                                         @if($isV2)
                                             @php
                                                 $user = auth()->user();
-                                                $isPreparer = (string) $transmittal->prepared_by === (string) $user?->id;
-                                                $canApproveV2 = $user?->can('transmittal-v2.approve', $transmittal) && ! $isPreparer;
+                                                $canApproveV2 = (bool) $user?->can('transmittal-v2.approve', $transmittal);
                                             @endphp
                                             @if($canApproveV2)
                                                 <form method="POST" action="{{ route('transmittals.approve', $transmittal->id) }}" onsubmit="return confirm('Approve this transmittal?');">
@@ -142,7 +141,7 @@
                                                     </button>
                                                 </form>
                                             @else
-                                                <button type="button" disabled title="{{ $isPreparer ? 'Cannot approve own submission (separation of duties rule).' : 'Only authorized administrators can approve.' }}" class="rounded-lg bg-emerald-300 cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-white">
+                                                <button type="button" disabled title="Only authorized administrators can approve." class="rounded-lg bg-emerald-300 cursor-not-allowed px-3 py-1.5 text-xs font-semibold text-white">
                                                     Approve
                                                 </button>
                                             @endif

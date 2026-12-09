@@ -36,24 +36,56 @@ class CatalogUsageAnalytics
         $dealRows = collect();
         $matchedDeals = [];
         $linkedLineIds = [];
+        $catalogTable = $type === 'product' ? 'products' : 'services';
+        $catalogRecord = Schema::hasTable($catalogTable)
+            ? DB::table($catalogTable)->where('id', $catalogId)->first()
+            : null;
+        $catalogMatchers = $this->catalogMatchers($catalogRecord, $type);
+        $legacyListColumn = $type === 'product' ? 'products' : 'services';
+
         $sourceColumns = array_values(array_filter([
-            'id', 'account_id', 'company_id', 'contact_id', 'services_products', 'created_at',
+            'id', 'account_id', 'company_id', 'contact_id', 'company_name',
+            'services_products', 'services', 'products',
+            'total_service_fee', 'total_product_fee', 'deal_discount',
+            'total_estimated_engagement_value', 'deal_status', 'proposal_decision',
+            'archived_at', 'created_at',
         ], fn (string $column): bool => Schema::hasColumn('deals', $column)));
 
-        if (Schema::hasTable('deals') && in_array('services_products', $sourceColumns, true)) {
+        $hasJsonItemsColumn = Schema::hasTable('deals') && in_array('services_products', $sourceColumns, true);
+        $hasLegacyListColumn = Schema::hasTable('deals') && in_array($legacyListColumn, $sourceColumns, true);
+
+        if ($hasJsonItemsColumn || $hasLegacyListColumn) {
             try {
-                $dealRows = $this->period(DB::table('deals')->select($sourceColumns)->whereNotNull('services_products'), 'deals', $from, $to)->get();
+                $dealsQuery = DB::table('deals')->select($sourceColumns);
+                if (in_array('archived_at', $sourceColumns, true)) {
+                    $dealsQuery->whereNull('archived_at');
+                }
+                $dealRows = $this->period($dealsQuery, 'deals', $from, $to)->get();
+
                 foreach ($dealRows as $deal) {
-                    foreach ($this->decodeItems($deal->services_products ?? null) as $item) {
-                        if (! $this->isLinkedTo($item, $type, $catalogId)) {
-                            continue;
-                        }
-                        $matchedDeals[(int) $deal->id] = $deal;
-                        if (filled($item['id'] ?? null)) {
-                            $linkedLineIds[$deal->id.'|'.(string) $item['id']] = true;
+                    $matched = false;
+
+                    if ($hasJsonItemsColumn && filled($deal->services_products ?? null)) {
+                        foreach ($this->decodeItems($deal->services_products) as $item) {
+                            if (! $this->isLinkedTo($item, $type, $catalogId)) {
+                                continue;
+                            }
+                            $matched = true;
+                            if (filled($item['id'] ?? null)) {
+                                $linkedLineIds[$deal->id.'|'.(string) $item['id']] = true;
+                            }
                         }
                     }
+
+                    if (! $matched && $hasLegacyListColumn && filled($deal->{$legacyListColumn} ?? null)) {
+                        $matched = $this->matchesLegacyCatalogList($deal->{$legacyListColumn}, $catalogMatchers);
+                    }
+
+                    if ($matched) {
+                        $matchedDeals[(int) $deal->id] = $deal;
+                    }
                 }
+
                 $sources['deals'] = $this->connected(count($matchedDeals), 'Deals and Deal Line Items');
                 $metrics['dealsCount'] = count($matchedDeals);
                 $clientKeys = [];
@@ -67,6 +99,10 @@ class CatalogUsageAnalytics
                     if (! $clientId) {
                         $clientId = $deal->contact_id ?? null;
                         $clientType = 'contact';
+                    }
+                    if (! $clientId && filled($deal->company_name ?? null)) {
+                        $clientId = mb_strtolower(trim((string) $deal->company_name));
+                        $clientType = 'name';
                     }
                     if ($clientId) {
                         $clientKeys[$clientType.':'.$clientId] = true;
@@ -88,7 +124,14 @@ class CatalogUsageAnalytics
         }
 
         $currentProposals = collect();
-        if (Schema::hasTable('deal_proposals') && Schema::hasColumn('deal_proposals', 'deal_id') && Schema::hasColumn('deal_proposals', 'line_items_snapshot')) {
+        $legacyProposalRows = collect();
+        $hasProposalSnapshots = Schema::hasTable('deal_proposals')
+            && Schema::hasColumn('deal_proposals', 'deal_id')
+            && Schema::hasColumn('deal_proposals', 'line_items_snapshot');
+        $hasLegacyProposals = Schema::hasTable('deal_proposals')
+            && Schema::hasColumn('deal_proposals', 'deal_id');
+
+        if ($hasProposalSnapshots) {
             try {
                 $proposalRows = $this->period(DB::table('deal_proposals'), 'deal_proposals', $from, $to)->get();
                 $currentProposals = $this->currentProposalRows($proposalRows);
@@ -122,9 +165,51 @@ class CatalogUsageAnalytics
                 $sources['proposals'] = $this->failed('Proposals and Proposal Items', $exception);
                 $sources['discount'] = $this->failed('Proposal item discounts', $exception);
                 $metrics['approvedProposalsCount'] = null;
-            $metrics['proposalsCount'] = null;
+                $metrics['proposalsCount'] = null;
                 $metrics['proposedValue'] = null;
                 $metrics['discountValue'] = null;
+            }
+        } elseif ($hasLegacyProposals) {
+            try {
+                $matchedDealIds = array_keys($matchedDeals);
+                if ($matchedDealIds !== []) {
+                    $proposalRows = $this->period(
+                        DB::table('deal_proposals')->whereIn('deal_id', $matchedDealIds),
+                        'deal_proposals',
+                        $from,
+                        $to
+                    )->get();
+                    $legacyProposalRows = $this->currentProposalRows($proposalRows);
+                }
+
+                $acceptedProposals = $legacyProposalRows->filter(function ($proposal): bool {
+                    return filled($proposal->client_approved_at ?? null)
+                        || in_array(strtolower((string) ($proposal->status ?? '')), ['approved', 'accepted', 'contracted', 'won'], true);
+                });
+
+                $metrics['proposalsCount'] = $legacyProposalRows->count();
+                $metrics['approvedProposalsCount'] = $acceptedProposals->count();
+                $metrics['acceptedCount'] = $acceptedProposals->count();
+
+                $proposalAmount = fn ($p): float => $this->numeric($p->price_total ?? $p->price_subtotal ?? $p->price_regular ?? 0);
+                $dealFeeColumn = $type === 'product' ? 'total_product_fee' : 'total_service_fee';
+
+                $metrics['proposedValue'] = $legacyProposalRows->isNotEmpty()
+                    ? $legacyProposalRows->sum($proposalAmount)
+                    : collect($matchedDeals)->sum(fn ($d): float => $this->numeric($d->{$dealFeeColumn} ?? $d->total_estimated_engagement_value ?? 0));
+
+                $metrics['acceptedContractedValue'] = $acceptedProposals->sum($proposalAmount);
+                $metrics['discountValue'] = $legacyProposalRows->isNotEmpty()
+                    ? $legacyProposalRows->sum(fn ($p): float => $this->numeric($p->price_discount ?? 0))
+                    : collect($matchedDeals)->sum(fn ($d): float => $this->numeric($d->deal_discount ?? 0));
+
+                $sources['proposals'] = $this->connected($metrics['proposalsCount'], 'Deal Proposals');
+                $sources['discount'] = $this->connected($metrics['discountValue'], 'Proposal & Deal Discounts');
+                $sources['client_decisions'] = $this->connected($metrics['acceptedCount'], 'Client Approvals');
+            } catch (Throwable $exception) {
+                $sources['proposals'] = $this->failed('Deal Proposals', $exception);
+                $sources['discount'] = $this->failed('Proposal & Deal Discounts', $exception);
+                $sources['client_decisions'] = $this->failed('Client Approvals', $exception);
             }
         } else {
             $sources['proposals'] = $this->unavailable('Proposals and Proposal Items', 'Current proposal snapshots are unavailable.');
@@ -135,7 +220,7 @@ class CatalogUsageAnalytics
             $metrics['discountValue'] = null;
         }
 
-        if (Schema::hasTable('deal_proposal_item_responses') && $currentProposals->isNotEmpty()) {
+        if ($hasProposalSnapshots && Schema::hasTable('deal_proposal_item_responses') && $currentProposals->isNotEmpty()) {
             try {
                 $proposalIds = $currentProposals->pluck('proposal.id')->unique()->values();
                 $responses = DB::table('deal_proposal_item_responses')
@@ -162,9 +247,9 @@ class CatalogUsageAnalytics
                 $metrics['acceptedCount'] = null;
                 $metrics['acceptedContractedValue'] = null;
             }
-        } elseif (Schema::hasTable('deal_proposal_item_responses')) {
+        } elseif ($hasProposalSnapshots && Schema::hasTable('deal_proposal_item_responses')) {
             $sources['client_decisions'] = $this->connected(0, 'Client Decisions');
-        } else {
+        } elseif (! $hasLegacyProposals) {
             $sources['client_decisions'] = $this->unavailable('Client Decisions', 'The per-item decision store is unavailable.');
             $metrics['acceptedCount'] = null;
             $metrics['acceptedContractedValue'] = null;
@@ -173,12 +258,41 @@ class CatalogUsageAnalytics
         $metrics['engagementsCreatedCount'] = $this->aggregateDirectSource(
             'engagements', $idColumn, ['id'], $catalogId, $sources, 'engagements', 'Operational Engagements', false, $from, $to
         );
+        if ($metrics['engagementsCreatedCount'] === null && Schema::hasTable('projects') && Schema::hasColumn('projects', 'deal_id')) {
+            $matchedDealIds = array_keys($matchedDeals);
+            $projBase = $matchedDealIds !== []
+                ? $this->period(DB::table('projects')->whereIn('deal_id', $matchedDealIds), 'projects', $from, $to)
+                : null;
+            $metrics['engagementsCreatedCount'] = $projBase ? (int) (clone $projBase)->count() : 0;
+            if ($projBase && Schema::hasColumn('projects', 'status')) {
+                $metrics['activeEngagementsCount'] = (int) (clone $projBase)->whereIn(DB::raw('LOWER(status)'), ['active', 'in_progress', 'ongoing', 'open'])->count();
+                $metrics['completedEngagementsCount'] = (int) (clone $projBase)->whereIn(DB::raw('LOWER(status)'), ['completed', 'closed', 'done'])->count();
+            } else {
+                $metrics['activeEngagementsCount'] = 0;
+                $metrics['completedEngagementsCount'] = 0;
+            }
+            $sources['engagements'] = $this->connected($metrics['engagementsCreatedCount'], 'Connected Projects / Engagements');
+        }
+
         $metrics['billedRevenue'] = $this->aggregateDirectSource(
             'billings', $idColumn, ['total_amount', 'amount', 'billed_amount'], $catalogId, $sources, 'billing', 'Billing Records', true, $from, $to
         );
+        if ($metrics['billedRevenue'] === null && $hasLegacyProposals) {
+            $metrics['billedRevenue'] = $legacyProposalRows
+                ->filter(fn ($p): bool => filled($p->invoice_generated_at ?? null) || filled($p->invoice_uploaded_at ?? null) || in_array(strtolower((string) ($p->invoice_status ?? '')), ['generated', 'sent', 'paid'], true))
+                ->sum(fn ($p): float => $this->numeric($p->price_total ?? $p->price_subtotal ?? 0));
+            $sources['billing'] = $this->connected($metrics['billedRevenue'], 'Proposal Invoices');
+        }
+
         $metrics['collectedRevenue'] = $this->aggregateDirectSource(
             'collections', $idColumn, ['paid_amount', 'amount', 'collected_amount'], $catalogId, $sources, 'collections', 'Collections / Payments', true, $from, $to
         );
+        if ($metrics['collectedRevenue'] === null && $hasLegacyProposals) {
+            $metrics['collectedRevenue'] = $legacyProposalRows
+                ->filter(fn ($p): bool => filled($p->payment_confirmed_at ?? null))
+                ->sum(fn ($p): float => $this->numeric($p->price_total ?? $p->price_subtotal ?? 0));
+            $sources['collections'] = $this->connected($metrics['collectedRevenue'], 'Confirmed Payments');
+        }
 
         if (Schema::hasColumn('engagements', $idColumn) && Schema::hasColumn('engagements', 'status') && (! ($from || $to) || Schema::hasColumn('engagements', 'created_at'))) {
             $base = $this->period(DB::table('engagements')->where($idColumn, $catalogId), 'engagements', $from, $to);
@@ -214,6 +328,59 @@ class CatalogUsageAnalytics
         return $rows->sortByDesc(fn ($row) => [$row->proposal_version ?? 0, $row->id])
             ->unique('deal_id')
             ->values();
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function catalogMatchers(?object $record, string $type): array
+    {
+        if ($record === null) {
+            return [];
+        }
+
+        $candidates = $type === 'product'
+            ? [$record->name ?? null, $record->short_name ?? null, $record->sku ?? null]
+            : [$record->name ?? null, $record->short_name ?? null, $record->service_code ?? null];
+
+        return array_values(array_unique(array_filter(array_map(
+            static fn ($v): string => mb_strtolower(trim((string) $v)),
+            $candidates,
+        ), static fn (string $v): bool => $v !== '')));
+    }
+
+    /**
+     * @param  list<string>  $matchers
+     */
+    private function matchesLegacyCatalogList(mixed $raw, array $matchers): bool
+    {
+        if ($matchers === [] || ! filled($raw)) {
+            return false;
+        }
+
+        $entries = [];
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $entries = $decoded;
+            } else {
+                $entries = preg_split('/\s*[,;\r\n]+\s*/', $raw) ?: [];
+            }
+        } elseif (is_array($raw)) {
+            $entries = $raw;
+        }
+
+        foreach ($entries as $entry) {
+            $label = is_array($entry)
+                ? (string) ($entry['name'] ?? $entry['label'] ?? $entry['title'] ?? '')
+                : (string) $entry;
+            $normalized = mb_strtolower(trim($label));
+            if ($normalized !== '' && in_array($normalized, $matchers, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function decodeItems(mixed $value): array

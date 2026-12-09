@@ -15,8 +15,8 @@ class TransmittalApprovalService
 {
     public function approve(Transmittal $transmittal, User $approver): ApprovalAuthorityCode
     {
-        if (! $approver->canApproveTransmittals() || $approver->is($transmittal->preparer)) {
-            throw new AccessDeniedHttpException('A separate authorized approver must approve this transmittal.');
+        if (! $approver->canApproveTransmittals()) {
+            throw new AccessDeniedHttpException('Only an authorized approver can approve this transmittal.');
         }
 
         return DB::transaction(function () use ($transmittal, $approver): ApprovalAuthorityCode {

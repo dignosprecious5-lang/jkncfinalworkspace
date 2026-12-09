@@ -177,6 +177,9 @@
     ROW 1: DASHBOARD FILTERS + DATE RANGE
 ========================================================== --}}
 <form
+    x-data="{ timer: null, submit() { this.$el.submit(); }, debounced() { clearTimeout(this.timer); this.timer = setTimeout(() => this.submit(), 350); } }"
+    @change="if ($event.target.matches('select, input[type=date]')) submit()"
+    @input="if ($event.target.matches('input[name=search]')) debounced()"
     method="GET"
     action="{{ route('products.index') }}"
     class="mb-5 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-5"
@@ -475,13 +478,6 @@
             >
                 Reset
             </a>
-
-            <button
-                type="submit"
-                class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs rounded-lg shadow-sm transition cursor-pointer"
-            >
-                Apply Filters
-            </button>
 
         </div>
 
@@ -971,9 +967,6 @@ function closeFieldModal() {
                                         id="productMenu-{{ $id }}"
                                         class="product-row-menu hidden absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-left text-xs font-medium text-slate-700"
                                     >
-                                        <a href="{{ route('products.workspace', $id) }}" class="block px-4 py-2 hover:bg-slate-50">
-                                            View Workspace
-                                        </a>
                                         <a href="{{ route('products.workspace', ['id' => $id, 'mode' => 'edit']) }}" class="block px-4 py-2 hover:bg-slate-50">
                                             Edit / New Revision
                                         </a>

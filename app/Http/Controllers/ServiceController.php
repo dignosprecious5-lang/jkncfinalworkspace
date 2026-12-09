@@ -847,6 +847,13 @@ class ServiceController extends Controller implements HasMiddleware
 
         $version = $activeVersion;
 
+        $analyticsDates = $request->validate([
+            'usage_from' => ['nullable', 'date_format:Y-m-d'],
+            'usage_to' => ['nullable', 'date_format:Y-m-d', \Illuminate\Validation\Rule::when($request->filled('usage_from'), 'after_or_equal:usage_from')],
+        ]);
+        $catalogAnalytics = app(\App\Services\CatalogUsageAnalytics::class)
+            ->forCatalogItem('service', (int) $service->id, $analyticsDates['usage_from'] ?? null, $analyticsDates['usage_to'] ?? null);
+
         /*
         |--------------------------------------------------------------------------
         | RETURN WORKSPACE
@@ -857,6 +864,7 @@ class ServiceController extends Controller implements HasMiddleware
             'services.workspace',
             compact(
                 'service',
+                'catalogAnalytics',
                 'activeVersion',
                 'version',
                 'versions',
@@ -1714,6 +1722,16 @@ class ServiceController extends Controller implements HasMiddleware
                 "Service {$version->version_number} submitted for approval."
             );
 
+            $user = auth()->user();
+            if ($user && ($user->canApprove() || $user->isAdmin() || $user->isSuperAdmin()) && \Illuminate\Support\Facades\Route::has('admin.dashboard.section')) {
+                return redirect()
+                    ->route('admin.dashboard.section', ['section' => 'services'])
+                    ->with(
+                        'success',
+                        "Service {$version->version_number} submitted for approval successfully."
+                    );
+            }
+
             return redirect()
                 ->route('services.workspace', [
                     'service' => $service->id,
@@ -2431,23 +2449,38 @@ class ServiceController extends Controller implements HasMiddleware
         $newService->name =
             $service->name . ' (Copy)';
 
-        $maxId =
-            Service::max('id') + 1;
+        $nextNum = ((int) Service::max('id')) + 1;
+        do {
+            $candidateCode = 'SVC-' . str_pad((string) $nextNum, 4, '0', STR_PAD_LEFT);
+            $nextNum++;
+        } while (Service::where('service_code', $candidateCode)->exists());
 
-        $newService->service_code =
-            'SVC-' .
-            str_pad(
-                $maxId,
-                4,
-                '0',
-                STR_PAD_LEFT
-            );
+        $newService->service_code = $candidateCode;
 
-        $newService->status =
-            'draft';
+        if (Schema::hasColumn('services', 'service_id')) {
+            do {
+                $candidateServiceId = (string) random_int(10000, 99999);
+            } while (Service::where('service_id', $candidateServiceId)->exists());
+            $newService->service_id = $candidateServiceId;
+        }
 
-        $newService->active_version_id =
-            null;
+        $newService->status = 'draft';
+        $newService->active_version_id = null;
+        if (Schema::hasColumn('services', 'approved_by')) {
+            $newService->approved_by = null;
+        }
+        if (Schema::hasColumn('services', 'approved_at')) {
+            $newService->approved_at = null;
+        }
+        if (Schema::hasColumn('services', 'rejected_by')) {
+            $newService->rejected_by = null;
+        }
+        if (Schema::hasColumn('services', 'rejected_at')) {
+            $newService->rejected_at = null;
+        }
+        if (Schema::hasColumn('services', 'rejection_reason')) {
+            $newService->rejection_reason = null;
+        }
 
         $newService->save();
 
@@ -2457,6 +2490,8 @@ class ServiceController extends Controller implements HasMiddleware
 
             $newVersion->service_id =
                 $newService->id;
+            $newVersion->status = 'draft';
+            $newVersion->is_active = true;
 
             $newVersion->save();
 

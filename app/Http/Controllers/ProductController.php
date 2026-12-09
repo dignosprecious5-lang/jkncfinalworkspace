@@ -645,13 +645,14 @@ if (Schema::hasTable('product_audit_logs')) {
 |--------------------------------------------------------------------------
 */
 
-$mode = $request->query('mode', 'edit');
+$mode = $request->query('mode', 'view');
 $canEditCatalog = $request->user()->isAdmin() || $request->user()->isSuperAdmin() || $request->user()->hasPermission('create_sales_marketing');
 $isViewOnly = $mode === 'view' || ! $canEditCatalog;
 if ($isViewOnly) { $mode = 'view'; }
 $status = strtolower(str_replace(' ', '_', trim((string) $product->status)));
+$versionStatus = strtolower((string) ($currentVersion?->status ?? 'draft'));
 $canSubmitForApproval = in_array($status, ['draft', 'incomplete', 'rejected'], true)
-    && in_array($currentVersion?->status, ['draft', 'rejected'], true);
+    && in_array($versionStatus, ['draft', 'incomplete', 'rejected'], true);
 $canApprove = $request->user()->canApprove();
 
 /*
@@ -2253,15 +2254,17 @@ public function updateCommercials(Request $request, $id)
         'payment_notes' => 'nullable|string|max:5000',
     ]);
 
-    $product->update($validated);
-$this->notifyAdminsOfProductUpdate($product);
+    $productColumns = array_flip(Schema::getColumnListing('products'));
+    $product->update(array_intersect_key($validated, $productColumns));
+    $this->notifyAdminsOfProductUpdate($product);
 
     return redirect()
-    ->route('products.workspace', [
-        'id' => $product->id,
-        'tab' => 7,
-    ])
-    ->with('success', 'Product commercials updated successfully.');
+        ->route('products.workspace', [
+            'id' => $product->id,
+            'tab' => 7,
+            'mode' => 'edit',
+        ])
+        ->with('success', 'Product commercials updated successfully.');
 }
     /*
     |--------------------------------------------------------------------------
@@ -2609,50 +2612,9 @@ $this->notifyAdminsOfProductUpdate($product);
 
 private function notifyAdminsOfProductUpdate(Product $product): void
 {
-    $actor = auth()->user();
-    $updatedBy = $actor?->name ?? 'A user';
-
-    // Kunin ang mga admin/manager
-    $recipients = User::query()
-        ->whereIn('role', ['admin', 'manager'])
-        ->get();
-
-    // Kung nakalog-in ang user at wala pa siya sa listahan ng mga recipients, idagdag natin siya
-    if ($actor && !$recipients->contains('id', $actor->id)) {
-        $recipients->push($actor);
-    }
-
-    \Log::info('Product workspace notification attempt', [
-        'product_id' => $product->id,
-        'recipient_count' => $recipients->count(),
-    ]);
-
-    foreach ($recipients as $recipient) {
-        try {
-            $recipient->notify(
-                new WorkspaceUpdatedNotification(
-                    'Product',
-                    $product->id,
-                    $product->name
-                        ?? $product->short_name
-                        ?? 'Product #' . $product->id,
-                    $updatedBy,
-                    route('products.workspace', ['id' => $product->id])
-                )
-            );
-
-            \Log::info('Product workspace notification sent', [
-                'product_id' => $product->id,
-                'recipient_id' => $recipient->id,
-            ]);
-        } catch (\Throwable $e) {
-            \Log::error('Product workspace notification failed', [
-                'product_id' => $product->id,
-                'recipient_id' => $recipient->id,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
+    // Disabled routine workspace edit spam: in-app & email notifications are
+    // dispatched by the Automation Reminder engine according to notification_channel.
+    return;
 }
 
 
@@ -2703,12 +2665,20 @@ public function submitApproval($id)
             ->lockForUpdate()
             ->first();
 
-        abort_unless($version, 409, 'No active product version is available for approval.');
+        if (!$version) {
+            $version = $product->versions()->create([
+                'version_number' => 'V1.0',
+                'is_active' => true,
+                'status' => 'draft',
+                'change_summary' => 'Initial product version',
+            ]);
+        }
 
         $status = strtolower(str_replace(' ', '_', trim((string) $product->status)));
+        $versionStatus = strtolower(str_replace(' ', '_', trim((string) $version->status)));
         abort_unless(
-            in_array($status, ['draft', 'incomplete', 'rejected'], true)
-                && in_array($version->status, ['draft', 'rejected'], true),
+            in_array($status, ['draft', 'incomplete', 'rejected', ''], true)
+                && in_array($versionStatus, ['draft', 'incomplete', 'rejected', ''], true),
             409,
             'This product cannot be submitted from its current status.'
         );
@@ -2736,6 +2706,13 @@ public function submitApproval($id)
     });
 
     $this->notifyAdminsOfProductUpdate($response);
+
+    $user = auth()->user();
+    if ($user && ($user->canApprove() || $user->isAdmin() || $user->isSuperAdmin()) && \Illuminate\Support\Facades\Route::has('admin.dashboard.section')) {
+        return redirect()
+            ->route('admin.dashboard.section', ['section' => 'products'])
+            ->with('success', 'Product successfully submitted for approval!');
+    }
 
     return redirect()
         ->route('products.workspace', [
@@ -2897,17 +2874,43 @@ public function duplicate($id)
 {
     $product = \App\Models\Product::findOrFail($id);
 
-    // Kopyahin ang produkto
     $newProduct = $product->replicate();
-    $newProduct->name = $product->name . ' (Copy)';
+    $newProduct->name = ($product->name ?: 'Product') . ' (Copy)';
+    $newProduct->status = 'draft';
 
-    // Gumawa ng bagong unique SKU para hindi magka-conflict sa database
-    $latestId = \App\Models\Product::max('id') + 1;
-    $newProduct->sku = 'PRD-' . sprintf('%04d', $latestId);
+    if (Schema::hasColumn('products', 'approved_by')) {
+        $newProduct->approved_by = null;
+    }
+    if (Schema::hasColumn('products', 'approved_at')) {
+        $newProduct->approved_at = null;
+    }
+
+    // Generate a guaranteed-unique SKU
+    $nextNum = ((int) \App\Models\Product::max('id')) + 1;
+    do {
+        $candidateSku = 'PRD-' . sprintf('%04d', $nextNum);
+        $nextNum++;
+    } while (\App\Models\Product::where('sku', $candidateSku)->exists());
+    $newProduct->sku = $candidateSku;
+
+    // Generate a guaranteed-unique 5-digit product_id (varchar(5))
+    if (Schema::hasColumn('products', 'product_id')) {
+        do {
+            $candidateProductId = (string) random_int(10000, 99999);
+        } while (\App\Models\Product::where('product_id', $candidateProductId)->exists());
+        $newProduct->product_id = $candidateProductId;
+    }
 
     $newProduct->save();
 
-  $this->notifyAdminsOfProductUpdate($product);
+    if (method_exists($newProduct, 'versions')) {
+        $newProduct->versions()->create([
+            'version_number' => 'V1.0',
+            'is_active' => true,
+            'status' => 'draft',
+            'change_summary' => 'Duplicated from ' . ($product->sku ?: ('Product #' . $product->id)),
+        ]);
+    }
 
     return redirect()->route('products.index')->with('success', 'Product duplicated successfully.');
 }

@@ -182,7 +182,10 @@
 </div>
 
 {{-- 6. Dashboard Filters Bar --}}
-<form method="GET" action="{{ route('services.index') }}" class="mb-5 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-5">
+<form x-data="{ timer: null, submit() { this.$el.submit(); }, debounced() { clearTimeout(this.timer); this.timer = setTimeout(() => this.submit(), 350); } }"
+      @change="if ($event.target.matches('select, input[type=date]')) submit()"
+      @input="if ($event.target.matches('input[name=search]')) debounced()"
+      method="GET" action="{{ route('services.index') }}" class="mb-5 bg-white border border-slate-200 rounded-lg p-5 shadow-sm space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div class="flex flex-wrap items-center gap-3">
             <span class="font-bold text-slate-800 text-sm">Dashboard Filters</span>
@@ -224,8 +227,7 @@
             </select>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-2">
-            <a href="{{ route('services.index') }}" class="text-slate-500 hover:text-slate-700 text-sm font-medium px-3 py-2">Reset</a>
-            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-5 py-2.5 rounded-lg shadow-sm cursor-pointer">Apply Filters</button>
+            <a href="{{ route('services.index') }}" class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">Reset</a>
         </div>
     </div>
 
@@ -419,7 +421,6 @@
 
                                     <div id="svc-menu-{{ $id }}" class="svc-action-dropdown hidden origin-top-right absolute right-0 mt-1 w-44 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 divide-y divide-slate-100 z-50 text-left text-xs py-1">
                                         <div class="py-1">
-                                            <a href="{{ $workspaceUrl }}" class="block px-3 py-1.5 text-slate-700 hover:bg-slate-100">View Workspace</a>
                                             <a href="{{ $editUrl }}" class="block px-3 py-1.5 text-slate-700 hover:bg-slate-100">Edit / New Revision</a>
                                             
                                             @if (Route::has('services.duplicate'))
@@ -428,6 +429,7 @@
                                                     <button type="submit" class="w-full text-left px-3 py-1.5 text-slate-700 hover:bg-slate-100 cursor-pointer">Duplicate Service</button>
                                                 </form>
                                             @endif
+                                            <a href="{{ route('services.workspace', ['service' => $id, 'mode' => 'view', 'tab' => 'usage_performance']) }}" class="block px-3 py-1.5 text-slate-700 hover:bg-slate-100">Usage &amp; Performance</a>
                                         </div>
                                         
                                     
