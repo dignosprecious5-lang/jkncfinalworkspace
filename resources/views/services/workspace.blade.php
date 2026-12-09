@@ -2803,7 +2803,8 @@ class="text-slate-900 hover:text-black hover:underline cursor-pointer text-left 
                                     <input type="hidden" name="is_mandatory" value="{{ $global->is_mandatory ?? 1 }}">
                                     <button type="submit" class="bg-slate-100 hover:bg-slate-200 text-slate-900 px-3 py-1.5 rounded font-semibold transition cursor-pointer">Apply</button>
                                 </form>
-                              <form action="{{ route('global-requirements.destroy', $global->id) }}"
+                              @if(Route::has('services.global_requirements.destroy'))
+                              <form action="{{ route('services.global_requirements.destroy', $global->id) }}"
       method="POST"
       class="inline"
       onsubmit="return confirm('Are you sure you want to delete this template?');">
@@ -2815,6 +2816,7 @@ class="text-slate-900 hover:text-black hover:underline cursor-pointer text-left 
         Delete
     </button>
 </form>
+                              @endif
                             </div>
                         </div>
                     @empty
