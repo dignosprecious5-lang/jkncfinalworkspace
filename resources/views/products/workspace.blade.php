@@ -8300,24 +8300,6 @@ function openEditTermModal(termId, title, scope, content, updateUrl) {
     </div>
 
 
-    <div class="text-xs text-slate-600 space-y-2">
-        <p>Current proposal versions are counted once per proposal. Accepted items are counted separately. Values use saved item prices; billed and collected revenue require direct product linkage.</p>
-        <p>Approved proposals: <strong>{{ $approvedProposalsCount ?? 'Unavailable' }}</strong> ? Active engagements: <strong>{{ $activeEngagementsCount ?? 'Unavailable' }}</strong> ? Completed engagements: <strong>{{ $completedEngagementsCount ?? 'Unavailable' }}</strong></p>
-        @foreach (($catalogAnalytics['sources'] ?? []) as $source)
-            @if (($source['state'] ?? '') !== 'connected')
-                <p>{{ $source['label'] }}: {{ $source['detail'] }}</p>
-            @endif
-        @endforeach
-        @if (!empty($catalogAnalytics['usageOverTime']))
-            <p>Deals by month: @foreach ($catalogAnalytics['usageOverTime'] as $month => $count) {{ $month }}: {{ $count }}{{ !$loop->last ? ' | ' : '' }} @endforeach</p>
-        @endif
-    </div>
-    <form method="GET" action="{{ route('products.workspace', $product->id) }}" class="flex flex-wrap items-end gap-3 text-xs">
-        <input type="hidden" name="tab" value="11"><input type="hidden" name="mode" value="{{ $mode }}">
-        <label>Created from<input type="date" name="usage_from" value="{{ request('usage_from') }}" class="block border border-slate-300 rounded-lg p-2"></label>
-        <label>Created through<input type="date" name="usage_to" value="{{ request('usage_to') }}" class="block border border-slate-300 rounded-lg p-2"></label>
-        <button class="bg-blue-600 text-white rounded-lg px-4 py-2">Apply dates</button>
-    </form>
     <!-- USAGE & COMMERCIAL PERFORMANCE -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
 
