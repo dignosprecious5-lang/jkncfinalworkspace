@@ -421,7 +421,6 @@
 
                                     <div id="svc-menu-{{ $id }}" class="svc-action-dropdown hidden origin-top-right absolute right-0 mt-1 w-44 rounded-md shadow-lg bg-white ring-1 ring-black ring-opacity-5 divide-y divide-slate-100 z-50 text-left text-xs py-1">
                                         <div class="py-1">
-                                            <a href="{{ $workspaceUrl }}" class="block px-3 py-1.5 text-slate-700 hover:bg-slate-100">View Workspace</a>
                                             <a href="{{ $editUrl }}" class="block px-3 py-1.5 text-slate-700 hover:bg-slate-100">Edit / New Revision</a>
                                             
                                             @if (Route::has('services.duplicate'))

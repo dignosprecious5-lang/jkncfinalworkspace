@@ -967,9 +967,6 @@ function closeFieldModal() {
                                         id="productMenu-{{ $id }}"
                                         class="product-row-menu hidden absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-left text-xs font-medium text-slate-700"
                                     >
-                                        <a href="{{ route('products.workspace', $id) }}" class="block px-4 py-2 hover:bg-slate-50">
-                                            View Workspace
-                                        </a>
                                         <a href="{{ route('products.workspace', ['id' => $id, 'mode' => 'edit']) }}" class="block px-4 py-2 hover:bg-slate-50">
                                             Edit / New Revision
                                         </a>
