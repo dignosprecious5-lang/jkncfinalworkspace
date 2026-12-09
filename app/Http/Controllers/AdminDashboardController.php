@@ -758,24 +758,30 @@ class AdminDashboardController extends Controller
             ->latest('updated_at')
             ->get()
             ->filter(function (Product $product): bool {
-                return in_array((string) $product->status, ['Pending Approval', 'Active', 'Rejected'], true);
+                $normalized = strtolower(str_replace(' ', '_', trim((string) $product->status)));
+                return in_array($normalized, ['pending_approval', 'for_approval', 'active', 'approved', 'rejected'], true);
             })
             ->map(function (Product $product) use ($userNames): object {
-                $status = $product->status === 'Active' ? 'Approved' : $this->normalizeStatus((string) $product->status);
+                $normalized = strtolower(str_replace(' ', '_', trim((string) $product->status)));
+                $status = in_array($normalized, ['active', 'approved'], true)
+                    ? 'Approved'
+                    : (in_array($normalized, ['pending_approval', 'for_approval'], true)
+                        ? 'Pending Approval'
+                        : $this->normalizeStatus((string) $product->status));
 
                 return (object) [
-                    'ref_no' => $product->product_id ?: 'PRD-' . $product->id,
+                    'ref_no' => $product->sku ?: ($product->product_id ?: 'PRD-' . $product->id),
                     'module' => 'Products',
-                    'file_name' => $product->product_name ?: 'Product #' . $product->id,
+                    'file_name' => $product->name ?: ($product->product_name ?: 'Product #' . $product->id),
                     'department' => 'Products',
                     'uploaded_by' => $product->created_by ?: 'Unknown',
                     'date_uploaded' => $this->displayDate($product->created_at),
                     'approver' => $this->resolveReviewerName($product->approved_by, $userNames),
                     'priority' => $status === 'Pending Approval' ? 'High' : 'Low',
                     'status' => $status,
-                    'show_route' => route('products.show', $product->product_id),
-                    'approve_route' => $status === 'Pending Approval' ? route('products.approve', $product->product_id) : null,
-                    'reject_route' => $status === 'Pending Approval' ? route('products.reject', $product->product_id) : null,
+                    'show_route' => route('products.workspace', ['id' => $product->id, 'mode' => 'view']),
+                    'approve_route' => $status === 'Pending Approval' ? route('products.approve', $product->id) : null,
+                    'reject_route' => $status === 'Pending Approval' ? route('products.reject', $product->id) : null,
                     'revise_route' => null,
                     'date_sort' => $this->sortTimestamp($product->updated_at ?: $product->created_at),
                 ];
@@ -810,8 +816,8 @@ class AdminDashboardController extends Controller
                     'priority' => $status === 'Pending Approval' ? 'High' : 'Low',
                     'status' => $status,
                     'show_route' => $changeRequest->module === 'product'
-                        ? route('products.show', $changeRequest->record_public_id)
-                        : route('services.show', $changeRequest->record_id),
+                        ? route('products.workspace', ['id' => $changeRequest->record_id, 'mode' => 'view'])
+                        : route('services.workspace', ['service' => $changeRequest->record_id, 'mode' => 'view']),
                     'approve_route' => $status === 'Pending Approval' ? route('catalog-change-requests.approve', $changeRequest) : null,
                     'reject_route' => $status === 'Pending Approval' ? route('catalog-change-requests.reject', $changeRequest) : null,
                     'revise_route' => null,
