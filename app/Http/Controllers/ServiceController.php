@@ -1722,6 +1722,16 @@ class ServiceController extends Controller implements HasMiddleware
                 "Service {$version->version_number} submitted for approval."
             );
 
+            $user = auth()->user();
+            if ($user && ($user->canApprove() || $user->isAdmin() || $user->isSuperAdmin()) && \Illuminate\Support\Facades\Route::has('admin.dashboard.section')) {
+                return redirect()
+                    ->route('admin.dashboard.section', ['section' => 'services'])
+                    ->with(
+                        'success',
+                        "Service {$version->version_number} submitted for approval successfully."
+                    );
+            }
+
             return redirect()
                 ->route('services.workspace', [
                     'service' => $service->id,

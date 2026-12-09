@@ -365,42 +365,10 @@
         <strong>Rejection reason:</strong> {{ $service->rejection_reason }}
     </div>
 @endif
-@if($isPendingApproval && $canApprove)
-    <div class="bg-white border border-blue-200 text-slate-900 px-4 py-4 rounded-lg text-xs shadow-sm space-y-3">
-        <div>
-            <p class="font-bold text-slate-900">Pending Approval</p>
-            <p class="text-slate-600 mt-1">Review this submission and record your decision.</p>
-        </div>
-        <div class="flex flex-wrap items-start gap-3">
-            <form action="{{ route('services.approve', $service->id) }}" method="POST">
-                @csrf
-                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded transition shadow-sm">
-                    Approve
-                </button>
-            </form>
-            <details class="flex-1 min-w-[260px]" @if($errors->has('rejection_reason')) open @endif>
-                <summary class="inline-flex items-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded transition shadow-sm cursor-pointer list-none">
-                    Reject
-                </summary>
-                <form action="{{ route('services.reject', $service->id) }}" method="POST" class="mt-3 space-y-2">
-                    @csrf
-                    <label for="service-rejection-reason" class="block text-xs font-semibold text-black">Optional comment</label>
-                    <textarea id="service-rejection-reason" name="rejection_reason" rows="2" maxlength="2000"
-                              class="w-full border border-blue-300 rounded-lg p-2 text-xs text-black focus:border-blue-500 focus:ring-blue-500"
-                              placeholder="Add a comment if needed.">{{ old('rejection_reason') }}</textarea>
-                    @error('rejection_reason')
-                        <p class="text-xs text-blue-700">{{ $message }}</p>
-                    @enderror
-                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded transition shadow-sm">
-                        Confirm Reject
-                    </button>
-                </form>
-            </details>
-        </div>
-    </div>
-@elseif($isPendingApproval)
+@if($isPendingApproval)
     <div class="bg-white border border-blue-200 text-slate-900 px-4 py-3 rounded-lg text-xs shadow-sm">
-        This service is pending approval.
+        <p class="font-bold text-slate-900">Pending Approval</p>
+        <p class="text-slate-600 mt-1">This service has been submitted and is awaiting review in the Admin Dashboard.</p>
     </div>
 @elseif($allSectionsComplete && $canSubmitForApproval)
     <div class="bg-white border border-blue-300 text-slate-800 px-4 py-3 rounded-lg text-xs flex justify-between items-center shadow-sm relative z-30 pointer-events-auto">

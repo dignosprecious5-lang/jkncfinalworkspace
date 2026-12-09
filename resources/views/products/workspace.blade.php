@@ -67,40 +67,10 @@
     </div>
     @endif
 
-    @if(strtolower(str_replace(' ', '_', trim((string) $product->status))) === 'pending_approval' && $canApprove)
-        <div data-approval-action class="bg-white p-4 rounded-xl border border-blue-200 shadow-sm space-y-3">
-            <div>
-                <h2 class="text-sm font-bold text-slate-900">Pending Approval</h2>
-                <p class="text-xs text-slate-600 mt-1">Review this submission and record your decision.</p>
-            </div>
-
-            <div class="flex flex-wrap items-start gap-3">
-                <form action="{{ route('products.approve', $product->id) }}" method="POST">
-                    @csrf
-                    <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
-                        Approve
-                    </button>
-                </form>
-
-                <details class="flex-1 min-w-[260px]" @if($errors->has('rejection_reason')) open @endif>
-                    <summary class="inline-flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-sm cursor-pointer list-none">
-                        Reject
-                    </summary>
-                    <form action="{{ route('products.reject', $product->id) }}" method="POST" class="mt-3 space-y-2">
-                        @csrf
-                        <label for="product-rejection-reason" class="block text-xs font-semibold text-black">Optional comment</label>
-                        <textarea id="product-rejection-reason" name="rejection_reason" rows="2" maxlength="2000"
-                                  class="w-full border border-blue-300 rounded-lg p-2 text-xs text-black focus:border-blue-500 focus:ring-blue-500"
-                                  placeholder="Add a comment if needed.">{{ old('rejection_reason') }}</textarea>
-                        @error('rejection_reason')
-                            <p class="text-xs text-blue-700">{{ $message }}</p>
-                        @enderror
-                        <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-lg transition shadow-sm">
-                            Confirm Reject
-                        </button>
-                    </form>
-                </details>
-            </div>
+    @if(in_array(strtolower(str_replace(' ', '_', trim((string) $product->status))), ['pending_approval', 'for_approval'], true))
+        <div class="bg-white p-4 rounded-xl border border-blue-200 shadow-sm">
+            <h2 class="text-sm font-bold text-slate-900">Pending Approval</h2>
+            <p class="text-xs text-slate-600 mt-1">This product has been submitted and is awaiting review in the Admin Dashboard.</p>
         </div>
     @endif
 

@@ -2748,6 +2748,13 @@ public function submitApproval($id)
 
     $this->notifyAdminsOfProductUpdate($response);
 
+    $user = auth()->user();
+    if ($user && ($user->canApprove() || $user->isAdmin() || $user->isSuperAdmin()) && \Illuminate\Support\Facades\Route::has('admin.dashboard.section')) {
+        return redirect()
+            ->route('admin.dashboard.section', ['section' => 'products'])
+            ->with('success', 'Product successfully submitted for approval!');
+    }
+
     return redirect()
         ->route('products.workspace', [
             'id' => $response->id,
