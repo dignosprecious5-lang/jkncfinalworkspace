@@ -38,7 +38,6 @@ final class TransmittalV2Policy
         }
 
         return TransmittalV2Authorization::canApprove($user)
-            && ! TransmittalV2Authorization::ownsTransmittal($user, $transmittal->prepared_by)
             && $transmittal->status === 'pending_approval';
     }
 
