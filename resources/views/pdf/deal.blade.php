@@ -3,10 +3,19 @@
     $dealInfo = $deal ?? [];
     $detailInfo = $detail ?? [];
     $logoFilePath = public_path('images/imaglogo.png');
-    $logoUrl = asset('images/imaglogo.png');
+    $logoSrc = is_file($logoFilePath)
+        ? 'data:image/png;base64,' . base64_encode(file_get_contents($logoFilePath))
+        : asset('images/imaglogo.png');
 
     $text = static function ($key, $fallback = '-') use ($data): string {
         $value = $data[$key] ?? null;
+
+        if (is_string($value) && strlen($value) >= 2 && $value[0] === '[') {
+            $decoded = json_decode($value, true);
+            if (is_array($decoded)) {
+                $value = $decoded;
+            }
+        }
 
         if (is_array($value)) {
             $value = collect($value)
@@ -20,8 +29,17 @@
         return filled($value) ? (string) $value : $fallback;
     };
 
-    $listText = static function (array $values, string $fallback = '-') : string {
+    $listText = static function (array $values, string $fallback = '-'): string {
         $normalized = collect($values)
+            ->map(function ($v) {
+                if (is_string($v) && strlen($v) >= 2 && $v[0] === '[') {
+                    $decoded = json_decode($v, true);
+                    if (is_array($decoded)) {
+                        return $decoded;
+                    }
+                }
+                return $v;
+            })
             ->flatten()
             ->filter(fn ($item) => filled($item))
             ->map(fn ($item) => trim((string) $item))
@@ -33,7 +51,7 @@
     };
 
     $formatDate = static function ($value, string $fallback = '-'): string {
-        if (! filled($value)) {
+        if (! filled($value) || $value === '-') {
             return $fallback;
         }
 
@@ -45,40 +63,43 @@
     };
 
     $money = static function ($value): string {
-        if (! filled($value)) {
+        if (! filled($value) || $value === '-') {
             return 'P0.00';
         }
 
         $raw = str_replace(['P', ',', ' '], '', (string) $value);
         if (is_numeric($raw)) {
-            return 'P'.number_format((float) $raw, 2);
+            return 'P' . number_format((float) $raw, 2);
         }
 
         return (string) $value;
     };
 
     $statusMap = is_array($data['requirements_status_map'] ?? null) ? $data['requirements_status_map'] : [];
+    $customReqs = is_array($data['client_requirements_custom'] ?? null) ? $data['client_requirements_custom'] : [];
     $requiredActions = collect($data['required_actions_options'] ?? [])
         ->merge($data['required_actions_custom'] ?? [])
+        ->merge(is_array($data['required_actions'] ?? null) ? $data['required_actions'] : [])
         ->filter(fn ($item) => filled($item))
         ->map(fn ($item) => trim(str_replace('Custom: ', '', (string) $item)))
         ->filter()
         ->values()
         ->all();
+    $requiredActionText = $listText($requiredActions);
 
     $serviceArea = $listText([
         $data['service_area_options'] ?? [],
-        collect($data['service_area_other'] ?? [])->map(fn ($item) => 'Others: '.trim((string) $item))->all(),
+        collect($data['service_area_other'] ?? [])->map(fn ($item) => 'Others: ' . trim((string) $item))->all(),
     ], $text('service_area'));
 
     $services = $listText([
         $data['service_options'] ?? [],
-        collect($data['service_identification_custom'] ?? [])->map(fn ($item) => 'Custom: '.trim((string) $item))->all(),
+        collect($data['service_identification_custom'] ?? [])->map(fn ($item) => 'Custom: ' . trim((string) $item))->all(),
     ], $text('services'));
 
     $products = $listText([
         $data['product_options'] ?? [],
-        collect($data['products_other_entries'] ?? [])->map(fn ($item) => 'Custom: '.trim((string) $item))->all(),
+        collect($data['products_other_entries'] ?? [])->map(fn ($item) => 'Custom: ' . trim((string) $item))->all(),
     ], $text('products'));
 
     $supportRequired = $listText([
@@ -93,337 +114,325 @@
         'client_information_form' => 'Client Information Form',
         'service_task_activation_routing_tracker' => 'Service Task Activation & Routing Tracker (Start)',
     ];
+
+    $companyDisplay = $text('company_name');
+    if ($companyDisplay === '-' && is_string($dealInfo['company_name'] ?? null) && filled($dealInfo['company_name'])) {
+        $companyDisplay = $dealInfo['company_name'];
+    }
+
+    $totalValDisplay = $money(
+        $data['total_value']
+        ?? ($data['deal_value']
+        ?? ($data['total_estimated_engagement_value']
+        ?? ($dealInfo['value'] ?? null)))
+    );
 @endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Consulting and Deal Form</title>
     <style>
         @page {
-            size: A4;
-            margin: 8mm;
+            size: A4 portrait;
+            margin: 6.5mm;
+        }
+        * {
+            box-sizing: border-box;
         }
         body {
             margin: 0;
-            background: #eef2f7;
+            padding: 0;
+            background: #ffffff;
             color: #0f172a;
             font-family: "Times New Roman", Georgia, serif;
-            font-size: 11px;
-            line-height: 1.2;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-        }
-        .shell {
-            width: 206mm;
-            max-width: 100%;
-            margin: 0 auto;
-            padding: 12px;
-        }
-        .toolbar {
-            margin: 0 auto 12px;
-            width: 206mm;
-            max-width: 100%;
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
-        }
-        .toolbar-button {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            padding: 8px 12px;
-            border: 1px solid #1d4ed8;
-            background: #1d4ed8;
-            color: #fff;
-            text-decoration: none;
-            font: 600 12px Arial, sans-serif;
-            cursor: pointer;
-        }
-        .toolbar-button.secondary {
-            border-color: #cbd5e1;
-            background: #fff;
-            color: #334155;
-        }
-        .sheet {
-            background: #fff;
-            width: 188mm;
-            margin: 0 auto;
-            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
-            padding: 3mm;
+            font-size: 9.5px;
+            line-height: 1.25;
         }
         .sheet-frame {
-            border: 1.5px solid #334155;
-            overflow: hidden;
-            background: #fff;
+            width: 100%;
+            border: 1.5px solid #1e293b;
+            background: #ffffff;
         }
-        .sheet *, .sheet *::before, .sheet *::after { box-sizing: border-box; }
-        .head {
-            display: grid;
-            grid-template-columns: 220px minmax(0, 1fr);
-            gap: 12px;
-            align-items: start;
-            border-bottom: 1px solid #334155;
-            padding: 10px 12px 8px;
-        }
-        .brand img {
-            width: 180px;
-            max-width: 100%;
-            height: auto;
-            display: block;
-        }
-        .title {
-            text-align: right;
-            font-family: Arial, sans-serif;
-            font-size: 18px;
-            font-weight: 700;
-            text-transform: uppercase;
-            line-height: 1.1;
-        }
-        .meta {
-            display: flex;
-            justify-content: flex-end;
-            gap: 12px;
-            margin-top: 6px;
-            font-size: 11px;
-        }
-        .section-title {
-            padding: 5px 8px;
-            border-bottom: 1px solid #334155;
-            background: #102d79;
-            color: #fff;
-            text-align: center;
-            font: 700 12px Arial, sans-serif;
-            text-transform: uppercase;
-            letter-spacing: 0.02em;
-        }
-        .grid {
-            display: grid;
-            grid-template-columns: repeat(24, minmax(0, 1fr));
-        }
-        .cell {
-            min-height: 40px;
-            padding: 6px 7px;
-            border-right: 1px solid #334155;
-            border-bottom: 1px solid #334155;
-            background: #fff;
-        }
-        .grid > .cell:last-child { border-right: 0; }
-        .label {
-            display: block;
-            font-size: 9px;
-            line-height: 1.05;
-            font-weight: 700;
-            text-transform: uppercase;
-            color: #111827;
-            font-family: Arial, sans-serif;
-        }
-        .value {
-            display: block;
-            padding-top: 3px;
-            font-size: 11px;
-            line-height: 1.22;
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-        .mini-table {
+        table {
             width: 100%;
             border-collapse: collapse;
+            table-layout: fixed;
         }
-        .mini-table td, .mini-table th {
-            border-right: 1px solid #334155;
-            border-bottom: 1px solid #334155;
-            padding: 6px 7px;
+        .head-table td {
+            padding: 7px 10px;
+            border-bottom: 1px solid #1e293b;
+            vertical-align: middle;
+        }
+        .brand-logo {
+            height: 40px;
+            width: auto;
+        }
+        .doc-title {
+            text-align: right;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 16px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #0f172a;
+            margin: 0;
+        }
+        .doc-meta {
+            text-align: right;
+            font-size: 9.5px;
+            color: #0f172a;
+            margin-top: 3px;
+        }
+        .section-bar {
+            background: #102d79;
+            color: #ffffff;
+            text-align: center;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 9.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            padding: 4.5px 8px;
+            border-bottom: 1px solid #1e293b;
+        }
+        .grid-table td,
+        .req-table th,
+        .req-table td {
+            border-right: 1px solid #1e293b;
+            border-bottom: 1px solid #1e293b;
+            padding: 5px 6px;
             vertical-align: top;
-            font-size: 11px;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
-        .mini-table td:last-child, .mini-table th:last-child { border-right: 0; }
-        .mini-table th {
+        .grid-table tr td:last-child,
+        .req-table tr th:last-child,
+        .req-table tr td:last-child {
+            border-right: 0;
+        }
+        .lbl {
+            display: block;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 7.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: #0f172a;
+            line-height: 1.1;
+            margin-bottom: 2px;
+        }
+        .val {
+            display: block;
+            font-size: 9.5px;
+            line-height: 1.25;
+            color: #0f172a;
+        }
+        .row-sm td {
+            height: 28px;
+        }
+        .row-md td {
+            height: 36px;
+        }
+        .row-lg td {
+            height: 44px;
+        }
+        .req-table th {
             background: #f8fafc;
-            font: 700 9px Arial, sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 8px;
+            font-weight: 700;
             text-transform: uppercase;
             text-align: left;
+            color: #0f172a;
+            padding: 4.5px 6px;
         }
-        .status-provided { background: #ecfdf5; }
-        .status-pending { background: #fffbeb; }
+        .req-table td {
+            font-size: 9px;
+            padding: 4.5px 6px;
+        }
         .footer-note {
             padding: 4px 8px;
             font-size: 8px;
             color: #475569;
             text-align: right;
-            border-top: 1px solid #334155;
-        }
-        .col-3 { grid-column: span 3 / span 3; }
-        .col-4 { grid-column: span 4 / span 4; }
-        .col-5 { grid-column: span 5 / span 5; }
-        .col-6 { grid-column: span 6 / span 6; }
-        .col-7 { grid-column: span 7 / span 7; }
-        .col-8 { grid-column: span 8 / span 8; }
-        .col-10 { grid-column: span 10 / span 10; }
-        .col-12 { grid-column: span 12 / span 12; }
-        .col-24 { grid-column: span 24 / span 24; }
-        @media print {
-            body { background: #fff; }
-            .shell { width: auto; max-width: none; margin: 0; padding: 0; }
-            .toolbar { display: none !important; }
-            .sheet {
-                width: 100%;
-                margin: 0;
-                box-shadow: none;
-                padding: 0;
-            }
-            .sheet-frame {
-                border: 1.5px solid #334155;
-            }
         }
     </style>
 </head>
 <body>
-    <div class="toolbar">
-        <a href="{{ route('deals.show', $dealInfo['id'] ?? 0) }}" class="toolbar-button secondary">Back</a>
-        <button type="button" onclick="window.print()" class="toolbar-button">Print / Save as PDF</button>
-    </div>
-
-    <div class="shell">
-        <div class="sheet">
-            <div class="sheet-frame">
-                <div class="head">
-                    <div class="brand">
-                        @if (is_file($logoFilePath))
-                            <img src="{{ $logoUrl }}" alt="John Kelly and Company">
-                        @endif
+    <div class="sheet-frame">
+        <table class="head-table">
+            <tr>
+                <td style="width: 42%;">
+                    @if (is_file($logoFilePath))
+                        <img src="{{ $logoSrc }}" alt="John Kelly and Company" class="brand-logo">
+                    @else
+                        <strong>John Kelly &amp; Company</strong>
+                    @endif
+                </td>
+                <td style="width: 58%;">
+                    <div class="doc-title">Consulting &amp; Deal Form</div>
+                    <div class="doc-meta">
+                        Deal No. {{ $text('deal_no', $dealInfo['deal_code'] ?? ('DEAL-' . ($dealInfo['id'] ?? ''))) }}
+                        &nbsp;&nbsp;&nbsp;
+                        Date {{ optional($generatedAt ?? null)->format('m/d/Y') ?? $text('header_date', now()->format('m/d/Y')) }}
                     </div>
-                    <div>
-                        <div class="title">Consulting &amp; Deal Form</div>
-                        <div class="meta">
-                            <span>Deal No. {{ $dealInfo['deal_code'] ?? ('DEAL-'.$dealInfo['id']) }}</span>
-                            <span>Date {{ optional($generatedAt ?? null)->format('m/d/Y') ?? now()->format('m/d/Y') }}</span>
-                        </div>
-                    </div>
-                </div>
+                </td>
+            </tr>
+        </table>
 
-                <div class="grid">
-                    <div class="cell col-8"><span class="label">Deal Name</span><span class="value">{{ $dealInfo['deal_name'] ?? '-' }}</span></div>
-                    <div class="cell col-5"><span class="label">Stage</span><span class="value">{{ $dealInfo['stage'] ?? $text('stage') }}</span></div>
-                    <div class="cell col-6"><span class="label">Engagement Type</span><span class="value">{{ $text('engagement_type') }}</span></div>
-                    <div class="cell col-5"><span class="label">Total Value</span><span class="value">{{ $money($dealInfo['value'] ?? ($data['total_estimated_engagement_value'] ?? null)) }}</span></div>
-                </div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 34%;"><span class="lbl">Deal Name</span><span class="val">{{ $text('deal_name', $dealInfo['deal_name'] ?? '-') }}</span></td>
+                <td style="width: 19%;"><span class="lbl">Stage</span><span class="val">{{ $text('stage', $dealInfo['stage'] ?? '-') }}</span></td>
+                <td style="width: 24%;"><span class="lbl">Engagement Type</span><span class="val">{{ $text('engagement_type') }}</span></td>
+                <td style="width: 23%;"><span class="lbl">Total Value</span><span class="val">{{ $totalValDisplay }}</span></td>
+            </tr>
+        </table>
 
-                <div class="section-title">Contact Information</div>
-                <div class="grid">
-                    <div class="cell col-3"><span class="label">Salutation</span><span class="value">{{ $text('salutation') }}</span></div>
-                    <div class="cell col-5"><span class="label">First Name</span><span class="value">{{ $text('first_name') }}</span></div>
-                    <div class="cell col-3"><span class="label">Middle Initial</span><span class="value">{{ $text('middle_initial') }}</span></div>
-                    <div class="cell col-5"><span class="label">Last Name</span><span class="value">{{ $text('last_name') }}</span></div>
-                    <div class="cell col-4"><span class="label">Name Extension</span><span class="value">{{ $text('name_extension') }}</span></div>
-                    <div class="cell col-4"><span class="label">Sex</span><span class="value">{{ $text('sex') }}</span></div>
-                </div>
-                <div class="grid">
-                    <div class="cell col-5"><span class="label">Date of Birth</span><span class="value">{{ $formatDate($data['date_of_birth'] ?? null) }}</span></div>
-                    <div class="cell col-7"><span class="label">Email Address</span><span class="value">{{ $detailInfo['email_address'] ?? $text('email') }}</span></div>
-                    <div class="cell col-5"><span class="label">Mobile Number</span><span class="value">{{ $detailInfo['contact_number'] ?? $text('mobile') }}</span></div>
-                    <div class="cell col-7"><span class="label">Position / Designation</span><span class="value">{{ $detailInfo['contact_person_position'] ?? $text('position') }}</span></div>
-                </div>
-                <div class="grid">
-                    <div class="cell col-12"><span class="label">Address</span><span class="value">{{ $text('address') }}</span></div>
-                    <div class="cell col-5"><span class="label">Company</span><span class="value">{{ $dealInfo['company_name'] ?? $text('company_name') }}</span></div>
-                    <div class="cell col-7"><span class="label">Company Address</span><span class="value">{{ $text('company_address') }}</span></div>
-                </div>
+        <div class="section-bar">Contact Information</div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 12%;"><span class="lbl">Salutation</span><span class="val">{{ $text('salutation') }}</span></td>
+                <td style="width: 22%;"><span class="lbl">First Name</span><span class="val">{{ $text('first_name') }}</span></td>
+                <td style="width: 13%;"><span class="lbl">Middle Initial</span><span class="val">{{ $text('middle_initial') }}</span></td>
+                <td style="width: 22%;"><span class="lbl">Last Name</span><span class="val">{{ $text('last_name') }}</span></td>
+                <td style="width: 16%;"><span class="lbl">Name Extension</span><span class="val">{{ $text('name_extension') }}</span></td>
+                <td style="width: 15%;"><span class="lbl">Sex</span><span class="val">{{ $text('sex') }}</span></td>
+            </tr>
+        </table>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 18%;"><span class="lbl">Date of Birth</span><span class="val">{{ $formatDate($data['date_of_birth'] ?? null) }}</span></td>
+                <td style="width: 28%;"><span class="lbl">Email Address</span><span class="val">{{ $text('email', $detailInfo['email_address'] ?? '-') }}</span></td>
+                <td style="width: 22%;"><span class="lbl">Mobile Number</span><span class="val">{{ $text('mobile', $detailInfo['contact_number'] ?? '-') }}</span></td>
+                <td style="width: 32%;"><span class="lbl">Position / Designation</span><span class="val">{{ $text('position', $detailInfo['contact_person_position'] ?? '-') }}</span></td>
+            </tr>
+        </table>
+        <table class="grid-table">
+            <tr class="row-lg">
+                <td style="width: 42%;"><span class="lbl">Address</span><span class="val">{{ $text('address') }}</span></td>
+                <td style="width: 24%;"><span class="lbl">Company</span><span class="val">{{ $companyDisplay }}</span></td>
+                <td style="width: 34%;"><span class="lbl">Company Address</span><span class="val">{{ $text('company_address') }}</span></td>
+            </tr>
+        </table>
 
-            <div class="section-title">Service Identification</div>
-            <div class="grid">
-                <div class="cell col-12"><span class="label">Service Area</span><span class="value">{{ $serviceArea }}</span></div>
-                <div class="cell col-12"><span class="label">Services</span><span class="value">{{ $services }}</span></div>
-            </div>
+        <div class="section-bar">Service Identification</div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 50%;"><span class="lbl">Service Area</span><span class="val">{{ $serviceArea }}</span></td>
+                <td style="width: 50%;"><span class="lbl">Services</span><span class="val">{{ $services }}</span></td>
+            </tr>
+        </table>
 
-            <div class="section-title">Products</div>
-            <div class="grid">
-                <div class="cell col-12"><span class="label">Products / Deliverables</span><span class="value">{{ $products }}</span></div>
-                <div class="cell col-12"><span class="label">Scope of Work</span><span class="value">{{ $text('scope_of_work') }}</span></div>
-            </div>
+        <div class="section-bar">Products</div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 50%;"><span class="lbl">Products / Deliverables</span><span class="val">{{ $products }}</span></td>
+                <td style="width: 50%;"><span class="lbl">Scope of Work</span><span class="val">{{ $text('scope_of_work') }}</span></td>
+            </tr>
+        </table>
 
-            <div class="section-title">Client Requirements</div>
-            <table class="mini-table">
+        <div class="section-bar">Client Requirements</div>
+        <table class="req-table">
+            <tr>
+                <th style="width: 44%;">Requirement</th>
+                <th style="width: 19%;">Provided</th>
+                <th style="width: 19%;">Pending</th>
+                <th style="width: 18%;">Required Action</th>
+            </tr>
+            @foreach ($requirementRows as $key => $label)
+                @php $status = strtolower((string) ($statusMap[$key] ?? '')); @endphp
                 <tr>
-                    <th style="width:46%;">Requirement</th>
-                    <th style="width:18%;">Provided</th>
-                    <th style="width:18%;">Pending</th>
-                    <th style="width:18%;">Required Action</th>
+                    <td>{{ $label }}</td>
+                    <td>{{ $status === 'provided' ? 'Yes' : '-' }}</td>
+                    <td>{{ $status === 'pending' ? 'Yes' : '-' }}</td>
+                    <td>{{ $requiredActionText }}</td>
                 </tr>
-                @foreach ($requirementRows as $key => $label)
-                    @php $status = strtolower((string) ($statusMap[$key] ?? 'pending')); @endphp
-                    <tr class="{{ $status === 'provided' ? 'status-provided' : 'status-pending' }}">
-                        <td>{{ $label }}</td>
-                        <td>{{ $status === 'provided' ? 'Yes' : '-' }}</td>
-                        <td>{{ $status === 'pending' ? 'Yes' : '-' }}</td>
-                        <td>{{ $listText($requiredActions) }}</td>
+            @endforeach
+            @foreach ($customReqs as $customReq)
+                @php
+                    $cLabel = (string) ($customReq['label'] ?? '');
+                    $cStatus = strtolower((string) ($customReq['status'] ?? 'pending'));
+                @endphp
+                @if ($cLabel !== '')
+                    <tr>
+                        <td>Other: {{ $cLabel }}</td>
+                        <td>{{ $cStatus === 'provided' ? 'Yes' : '-' }}</td>
+                        <td>{{ $cStatus === 'pending' ? 'Yes' : '-' }}</td>
+                        <td>{{ $requiredActionText }}</td>
                     </tr>
-                @endforeach
-            </table>
+                @endif
+            @endforeach
+        </table>
 
-            <div class="section-title">Timeline &amp; Assessment</div>
-            <div class="grid">
-                <div class="cell col-6"><span class="label">Planned Start Date</span><span class="value">{{ $formatDate($data['planned_start_date'] ?? null) }}</span></div>
-                <div class="cell col-6"><span class="label">Estimated Duration</span><span class="value">{{ $text('estimated_duration') }}</span></div>
-                <div class="cell col-6"><span class="label">Estimated Completion Date</span><span class="value">{{ $formatDate($data['estimated_completion_date'] ?? null) }}</span></div>
-                <div class="cell col-6"><span class="label">Confirmed Delivery Date</span><span class="value">{{ $formatDate($data['confirmed_delivery_date'] ?? null) }}</span></div>
-            </div>
-            <div class="grid">
-                <div class="cell col-8"><span class="label">Timeline Notes</span><span class="value">{{ $text('timeline_notes') }}</span></div>
-                <div class="cell col-6"><span class="label">Service Complexity</span><span class="value">{{ $text('service_complexity') }}</span></div>
-                <div class="cell col-10"><span class="label">Professional Support Required</span><span class="value">{{ $supportRequired }}</span></div>
-            </div>
+        <div class="section-bar">Timeline &amp; Assessment</div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 25%;"><span class="lbl">Planned Start Date</span><span class="val">{{ $formatDate($data['planned_start_date'] ?? null) }}</span></td>
+                <td style="width: 25%;"><span class="lbl">Estimated Duration</span><span class="val">{{ $text('estimated_duration') }}</span></td>
+                <td style="width: 25%;"><span class="lbl">Estimated Completion Date</span><span class="val">{{ $formatDate($data['estimated_completion_date'] ?? null) }}</span></td>
+                <td style="width: 25%;"><span class="lbl">Confirmed Delivery Date</span><span class="val">{{ $formatDate($data['confirmed_delivery_date'] ?? null) }}</span></td>
+            </tr>
+        </table>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 35%;"><span class="lbl">Timeline Notes</span><span class="val">{{ $text('timeline_notes') }}</span></td>
+                <td style="width: 23%;"><span class="lbl">Service Complexity</span><span class="val">{{ $text('service_complexity') }}</span></td>
+                <td style="width: 42%;"><span class="lbl">Professional Support Required</span><span class="val">{{ $supportRequired }}</span></td>
+            </tr>
+        </table>
 
-            <div class="section-title">Fees &amp; Payment</div>
-            <div class="grid">
-                <div class="cell col-6"><span class="label">Professional Fee</span><span class="value">{{ $money($data['estimated_professional_fee'] ?? null) }}</span></div>
-                <div class="cell col-6"><span class="label">Government Fees</span><span class="value">{{ $money($data['estimated_government_fees'] ?? null) }}</span></div>
-                <div class="cell col-6"><span class="label">Service Support Fee</span><span class="value">{{ $money($data['estimated_service_support_fee'] ?? null) }}</span></div>
-                <div class="cell col-6"><span class="label">Payment Terms</span><span class="value">{{ $text('payment_terms') }}</span></div>
-            </div>
+        <div class="section-bar">Fees &amp; Payment</div>
+        <table class="grid-table">
+            <tr class="row-md">
+                <td style="width: 25%;"><span class="lbl">Professional Fee</span><span class="val">{{ $money($data['estimated_professional_fee'] ?? ($data['professional_fee'] ?? null)) }}</span></td>
+                <td style="width: 25%;"><span class="lbl">Government Fees</span><span class="val">{{ $money($data['estimated_government_fees'] ?? ($data['government_fees'] ?? null)) }}</span></td>
+                <td style="width: 25%;"><span class="lbl">Service Support Fee</span><span class="val">{{ $money($data['estimated_service_support_fee'] ?? ($data['service_support_fee'] ?? null)) }}</span></td>
+                <td style="width: 25%;"><span class="lbl">Payment Terms</span><span class="val">{{ $text('payment_terms') }}</span></td>
+            </tr>
+        </table>
 
-                <div class="section-title">Proposal &amp; Internal Assignment</div>
-                <div class="grid">
-                    <div class="cell col-8"><span class="label">Proposal Decision</span><span class="value">{{ $text('proposal_decision') }}</span></div>
-                    <div class="cell col-8"><span class="label">Decline Reason</span><span class="value">{{ $text('decline_reason') }}</span></div>
-                    <div class="cell col-8"><span class="label">Service Department / Unit</span><span class="value">{{ $text('service_department_unit') }}</span></div>
-                </div>
-                <div class="grid">
-                    <div class="cell col-12"><span class="label">Assigned Consultant</span><span class="value">{{ $text('assigned_consultant') }}</span></div>
-                    <div class="cell col-12"><span class="label">Assigned Associate</span><span class="value">{{ $text('assigned_associate') }}</span></div>
-                </div>
+        <div class="section-bar">Proposal &amp; Internal Assignment</div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 34%;"><span class="lbl">Proposal Decision</span><span class="val">{{ $text('proposal_decision') }}</span></td>
+                <td style="width: 33%;"><span class="lbl">Decline Reason</span><span class="val">{{ $text('decline_reason') }}</span></td>
+                <td style="width: 33%;"><span class="lbl">Service Department / Unit</span><span class="val">{{ $text('service_department_unit') }}</span></td>
+            </tr>
+        </table>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 50%;"><span class="lbl">Assigned Consultant</span><span class="val">{{ $text('assigned_consultant') }}</span></td>
+                <td style="width: 50%;"><span class="lbl">Assigned Associate</span><span class="val">{{ $text('assigned_associate') }}</span></td>
+            </tr>
+        </table>
 
-                <div class="section-title">Notes &amp; Approval</div>
-                <div class="grid">
-                    <div class="cell col-12"><span class="label">Consultant Notes</span><span class="value">{{ $text('consultant_notes') }}</span></div>
-                    <div class="cell col-12"><span class="label">Associate Notes</span><span class="value">{{ $text('associate_notes') }}</span></div>
-                </div>
-                <div class="grid">
-                    <div class="cell col-6"><span class="label">Prepared By</span><span class="value">{{ $text('prepared_by') }}</span></div>
-                    <div class="cell col-6"><span class="label">Reviewed By</span><span class="value">{{ $text('reviewed_by') }}</span></div>
-                    <div class="cell col-6"><span class="label">Date</span><span class="value">{{ $formatDate($data['internal_date'] ?? null, $text('internal_date')) }}</span></div>
-                    <div class="cell col-6"><span class="label">Client Fullname &amp; Signature</span><span class="value">{{ $text('client_fullname_signature') }}</span></div>
-                </div>
-                <div class="grid">
-                    <div class="cell col-4"><span class="label">Referred / Closed By</span><span class="value">{{ $text('referred_closed_by') }}</span></div>
-                    <div class="cell col-4"><span class="label">Sales &amp; Marketing</span><span class="value">{{ $text('internal_sales_marketing') }}</span></div>
-                    <div class="cell col-4"><span class="label">Lead Consultant</span><span class="value">{{ $text('lead_consultant') }}</span></div>
-                    <div class="cell col-4"><span class="label">Lead Associate</span><span class="value">{{ $text('lead_associate_assigned') }}</span></div>
-                    <div class="cell col-4"><span class="label">Finance</span><span class="value">{{ $text('internal_finance') }}</span></div>
-                    <div class="cell col-4"><span class="label">President</span><span class="value">{{ $text('internal_president') }}</span></div>
-                </div>
+        <div class="section-bar">Notes &amp; Approval</div>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 50%;"><span class="lbl">Consultant Notes</span><span class="val">{{ $text('consultant_notes') }}</span></td>
+                <td style="width: 50%;"><span class="lbl">Associate Notes</span><span class="val">{{ $text('associate_notes') }}</span></td>
+            </tr>
+        </table>
+        <table class="grid-table">
+            <tr class="row-sm">
+                <td style="width: 26%;"><span class="lbl">Prepared By</span><span class="val">{{ $text('prepared_by') }}</span></td>
+                <td style="width: 24%;"><span class="lbl">Reviewed By</span><span class="val">{{ $text('reviewed_by') }}</span></td>
+                <td style="width: 24%;"><span class="lbl">Date</span><span class="val">{{ $formatDate($data['internal_date'] ?? null, $text('internal_date')) }}</span></td>
+                <td style="width: 26%;"><span class="lbl">Client Fullname &amp; Signature</span><span class="val">{{ $text('client_fullname_signature') }}</span></td>
+            </tr>
+        </table>
+        <table class="grid-table">
+            <tr class="row-md">
+                <td style="width: 16%;"><span class="lbl">Referred / Closed By</span><span class="val">{{ $text('referred_closed_by') }}</span></td>
+                <td style="width: 17%;"><span class="lbl">Sales &amp; Marketing</span><span class="val">{{ $text('internal_sales_marketing') }}</span></td>
+                <td style="width: 17%;"><span class="lbl">Lead Consultant</span><span class="val">{{ $text('lead_consultant') }}</span></td>
+                <td style="width: 17%;"><span class="lbl">Lead Associate</span><span class="val">{{ $text('lead_associate_assigned') }}</span></td>
+                <td style="width: 16%;"><span class="lbl">Finance</span><span class="val">{{ $text('internal_finance') }}</span></td>
+                <td style="width: 17%;"><span class="lbl">President</span><span class="val">{{ $text('internal_president') }}</span></td>
+            </tr>
+        </table>
 
-                <div class="footer-note">John Kelly &amp; Company</div>
-            </div>
-        </div>
+        <div class="footer-note">John Kelly &amp; Company</div>
     </div>
-
-    <script>
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('autoprint') === '1') {
-            window.onload = () => window.print();
-        }
-    </script>
 </body>
 </html>

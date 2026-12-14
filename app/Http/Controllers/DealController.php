@@ -413,9 +413,13 @@ class DealController extends Controller
         $legacyDealServices = $catalogChoices['legacy_services'];
         $legacyDealProducts = $catalogChoices['legacy_products'];
 
+        $requirementsState = $deal
+            ? $this->parseDealRequirementsState($deal->requirements_status)
+            : ['map' => [], 'custom' => []];
+
         return view(
             'deals.create',
-            compact('deal', 'owners', 'employees', 'clients', 'accounts', 'companies', 'contacts', 'regularDealServiceMap', 'regularServicePriceMap', 'serviceAreaOptions', 'dealProductCatalog', 'unassignedDealServices', 'legacyDealServices', 'legacyDealProducts')
+            compact('deal', 'owners', 'employees', 'clients', 'accounts', 'companies', 'contacts', 'regularDealServiceMap', 'regularServicePriceMap', 'serviceAreaOptions', 'dealProductCatalog', 'unassignedDealServices', 'legacyDealServices', 'legacyDealProducts', 'requirementsState')
         );
     }
 
@@ -646,9 +650,10 @@ class DealController extends Controller
     public function storeQuickPurchase(Request $request)
     {
         $validated = $request->validate([
-            'account_id' => 'required|exists:accounts,id',
-            'customer_type' => 'nullable|in:Business,Individual',
+            'account_id' => 'nullable|exists:accounts,id|required_without_all:company_id,contact_id',
+            'company_id' => 'nullable|exists:companies,id',
             'contact_id' => 'nullable|exists:contacts,id',
+            'customer_type' => 'nullable|in:Business,Individual',
             'service_area' => 'nullable',
             'services' => 'nullable',
             'service' => 'nullable|string|max:255',
@@ -665,12 +670,15 @@ class DealController extends Controller
             'address' => 'nullable|string',
             'expected_close' => 'nullable|date',
         ], [
-            'account_id.required' => 'Please select an account.',
+            'account_id.required_without_all' => 'Please select a company or contact.',
         ]);
 
-        $account = Account::with(['company', 'individualContact'])->findOrFail($validated['account_id']);
-        $company = $account->company;
-        $contact = $account->individualContact;
+        $account = !empty($validated['account_id'])
+            ? Account::with(['company', 'individualContact'])->find($validated['account_id'])
+            : null;
+        $company = $account?->company
+            ?: (!empty($validated['company_id']) ? Company::find($validated['company_id']) : null);
+        $contact = $account?->individualContact;
 
         if ($request->filled('contact_id')) {
             $specificContact = Contact::find($request->input('contact_id'));
@@ -678,14 +686,27 @@ class DealController extends Controller
                 $contact = $specificContact;
             }
         } elseif (!$contact && $company) {
-            $contact = $company->contacts()->where('status', 'Active')->first();
+            $contact = $company->primaryContact ?: $company->contacts()->first();
+        }
+
+        if (!$account && $company) {
+            $account = Account::where('company_id', $company->id)->first();
+        } elseif (!$account && $contact) {
+            $account = Account::where('individual_contact_id', $contact->id)->first();
         }
 
         // Prevent duplicate deal creation (rapid re-submission or identical deal within 60s)
-        $recentDuplicate = Deal::where('account_id', $account->id)
-            ->where('created_at', '>=', now()->subSeconds(60))
-            ->latest()
-            ->first();
+        $recentDuplicateQuery = Deal::query()->where('created_at', '>=', now()->subSeconds(60));
+        if ($account) {
+            $recentDuplicateQuery->where('account_id', $account->id);
+        } elseif ($company) {
+            $recentDuplicateQuery->where('company_id', $company->id);
+        } elseif ($contact) {
+            $recentDuplicateQuery->where('contact_id', $contact->id);
+        } else {
+            $recentDuplicateQuery->whereRaw('1 = 0');
+        }
+        $recentDuplicate = $recentDuplicateQuery->latest()->first();
 
         if ($recentDuplicate) {
             $returnTo = $request->input(
@@ -699,10 +720,10 @@ class DealController extends Controller
         }
 
         $deal = new Deal();
-        $deal->account_id = $account->id;
+        $deal->account_id = $account?->id;
         $deal->company_id = $company?->id;
         $deal->contact_id = $contact?->id;
-        $deal->customer_type = $request->input('customer_type', $account->account_type ?: ($company ? 'Business' : 'Individual'));
+        $deal->customer_type = $request->input('customer_type', $account?->account_type ?: ($company ? 'Business' : 'Individual'));
 
         // Handle service areas and services (arrays or strings)
         $rawServiceAreas = $request->input('service_area', []);
@@ -713,7 +734,9 @@ class DealController extends Controller
         
         // Service Name & Deal Title / Deal Name
         $serviceName = !empty($services) ? implode(', ', $services) : ($request->input('service') ?: 'Consulting Service');
-        $dealTitle = $serviceName . ' — ' . $account->account_name;
+        $clientLabel = $account?->account_name
+            ?: ($company?->company_name ?: trim(($contact?->first_name ?? '') . ' ' . ($contact?->last_name ?? '')));
+        $dealTitle = $serviceName . ' — ' . ($clientLabel ?: 'Client');
         $deal->deal_name = $dealTitle;
         $deal->deal_title = $dealTitle;
 
@@ -724,7 +747,7 @@ class DealController extends Controller
         // Contact Information - populated directly from selected verified record and form input
         $deal->salutation = $contact?->salutation;
         $deal->sex = $contact?->sex;
-        $deal->first_name = $request->input('first_name', $contact?->first_name ?: $account->account_name);
+        $deal->first_name = $request->input('first_name', $contact?->first_name ?: ($account?->account_name ?: ($company?->company_name ?: '')));
         $deal->middle_name = $contact?->middle_name;
         $deal->middle_initial = $contact?->middle_name;
         $deal->last_name = $request->input('last_name', $contact?->last_name ?: '');
@@ -1263,8 +1286,19 @@ class DealController extends Controller
 
         $request->validate([
                 'account_id' => [
-                    'required',
+                    'nullable',
                     'exists:accounts,id',
+                    'required_without_all:company_id,contact_id',
+                ],
+
+                'company_id' => [
+                    'nullable',
+                    'exists:companies,id',
+                ],
+
+                'contact_id' => [
+                    'nullable',
+                    'exists:contacts,id',
                 ],
 
                 'customer_type' => [
@@ -1291,8 +1325,21 @@ class DealController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        // Check for rapid re-submission (within 60 seconds for same account)
-        $recentDuplicate = Deal::where('account_id', $request->account_id)
+        $applyClientScope = function ($query) use ($request) {
+            if ($request->filled('account_id')) {
+                return $query->where('account_id', $request->account_id);
+            }
+            if ($request->filled('company_id')) {
+                return $query->where('company_id', $request->company_id);
+            }
+            if ($request->filled('contact_id')) {
+                return $query->where('contact_id', $request->contact_id);
+            }
+            return $query->whereRaw('1 = 0');
+        };
+
+        // Check for rapid re-submission (within 60 seconds for same client)
+        $recentDuplicate = $applyClientScope(Deal::query())
             ->where('created_at', '>=', now()->subSeconds(60))
             ->latest()
             ->first();
@@ -1308,7 +1355,7 @@ class DealController extends Controller
             );
         }
 
-        // Check for identical services within 5 minutes for the same account
+        // Check for identical services within 5 minutes for the same client
         $checkServices = (array) ($request->services ?? []);
         if ($request->filled('other_service')) {
             $checkServices[] = $request->other_service;
@@ -1323,7 +1370,7 @@ class DealController extends Controller
         ));
 
         if (!empty($incomingServices)) {
-            $sameServiceDuplicate = Deal::where('account_id', $request->account_id)
+            $sameServiceDuplicate = $applyClientScope(Deal::query())
                 ->where('created_at', '>=', now()->subMinutes(5))
                 ->latest()
                 ->get()
@@ -1455,14 +1502,20 @@ class DealController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $requirements = (array) ($request->requirements ?? []);
-        if ($request->filled('other_requirement')) {
-            $requirements[] = $request->other_requirement;
+        $reqStatusInput = $request->input('requirements_status');
+        $customReqInput = $request->input('client_requirements_custom', []);
+        if (is_array($reqStatusInput) || ! empty($customReqInput)) {
+            $deal->requirements_status = $this->serializeDealRequirementsState(
+                is_array($reqStatusInput) ? $reqStatusInput : [],
+                is_array($customReqInput) ? $customReqInput : []
+            );
+        } elseif ($request->has('requirements') || $request->filled('other_requirement')) {
+            $requirements = (array) ($request->requirements ?? []);
+            if ($request->filled('other_requirement')) {
+                $requirements[] = $request->other_requirement;
+            }
+            $deal->requirements_status = implode('; ', array_values(array_filter($requirements, fn ($item) => filled($item))));
         }
-        $deal->client_requirements = array_values(array_filter(
-            array_unique($requirements),
-            fn ($item) => filled($item) && $item !== 'Others'
-        ));
 
         $actions = (array) ($request->required_actions ?? []);
         if ($request->filled('other_required_action')) {
@@ -1893,6 +1946,7 @@ class DealController extends Controller
             'project',
             'project.starts',
             'projects',
+            'projects.starts',
             'memberships',
             'financeDocuments',
             'paymentAllocations',
@@ -1978,11 +2032,44 @@ class DealController extends Controller
         $historyService = app(DealHistoryService::class);
         $stageProgression = $historyService->getStageProgression($deal);
         $activityCounts = $historyService->getActivityCounts($deal);
-        $dealFormData = $this->buildDealPdfPayload($deal);
+        $pdfPayload = $this->buildDealPdfPayload($deal);
+        $dealFormData = array_merge(
+            $deal->withoutRelations()->toArray(),
+            is_array($pdfPayload['dealFormData'] ?? null) ? $pdfPayload['dealFormData'] : $pdfPayload,
+            [
+                'deal_discount' => $deal->deal_discount,
+                'total_estimated_engagement_value' => $deal->total_estimated_engagement_value ?? ($deal->amount ?? 0),
+                'estimated_professional_fee' => $deal->estimated_professional_fee,
+                'estimated_government_fees' => $deal->estimated_government_fees,
+                'estimated_service_support_fee' => $deal->estimated_service_support_fee,
+            ]
+        );
+
+        $linkedProject = $deal->project ?: $deal->projects?->first();
+        $linkedProjectContext = $linkedProject
+            ? $this->buildLinkedProjectStartContext($linkedProject)
+            : [
+                'project' => null,
+                'start' => null,
+                'startChecklist' => collect(),
+                'startKycOrganization' => 'unknown',
+                'startKycSole' => collect(),
+                'startKycIndividual' => collect(),
+                'startKycJuridical' => collect(),
+                'startReqs' => collect(),
+                'startApprovalSteps' => collect(),
+                'startClearance' => [],
+                'routing' => collect(),
+                'serviceMemo' => null,
+            ];
+        $startSectionAvailable = ($linkedProject !== null);
 
         return view(
             'deals.show',
-            compact('deal', 'users', 'proposal', 'proposalVersions', 'proposalItemResponseHistory', 'dealResolvedLineItems', 'stageProgression', 'activityCounts', 'clientKycOrganization', 'clientKycGroup', 'clientKycCatalog', 'clientKycAssignedLabels', 'canConfigureKyc', 'dealFormData')
+            array_merge(
+                compact('deal', 'users', 'proposal', 'proposalVersions', 'proposalItemResponseHistory', 'dealResolvedLineItems', 'stageProgression', 'activityCounts', 'clientKycOrganization', 'clientKycGroup', 'clientKycCatalog', 'clientKycAssignedLabels', 'canConfigureKyc', 'dealFormData', 'startSectionAvailable'),
+                $linkedProjectContext
+            )
         );
     }
 
@@ -2193,15 +2280,19 @@ class DealController extends Controller
         }
 
         // Requirements & Actions
-        if ($request->has('requirements') || $request->filled('other_requirement')) {
+        $reqStatusInput = $request->input('requirements_status');
+        $customReqInput = $request->input('client_requirements_custom', []);
+        if (is_array($reqStatusInput) || $request->has('client_requirements_custom')) {
+            $deal->requirements_status = $this->serializeDealRequirementsState(
+                is_array($reqStatusInput) ? $reqStatusInput : [],
+                is_array($customReqInput) ? $customReqInput : []
+            );
+        } elseif ($request->has('requirements') || $request->filled('other_requirement')) {
             $requirements = (array) ($request->requirements ?? []);
             if ($request->filled('other_requirement')) {
                 $requirements[] = $request->other_requirement;
             }
-            $deal->client_requirements = array_values(array_filter(
-                array_unique($requirements),
-                fn ($item) => filled($item) && $item !== 'Others'
-            ));
+            $deal->requirements_status = implode('; ', array_values(array_filter($requirements, fn ($item) => filled($item))));
         }
 
         if ($request->has('required_actions') || $request->filled('other_required_action')) {
@@ -3965,6 +4056,7 @@ class DealController extends Controller
         $deal->amount = $commercialTotal;
         $deal->total_estimated_engagement_value = $commercialTotal;
         $deal->payment_terms = $billing;
+        $this->syncDealCommercialItemsToStart($deal, $items);
         $deal->save();
 
         app(DealHistoryService::class)->logNoteAdded(
@@ -4331,71 +4423,47 @@ class DealController extends Controller
         ]);
 
         $proposal = DB::transaction(function () use ($deal, $validated): DealProposal {
-            $currentProposal = $deal->proposals()
-                ->where('is_current', true)
+            $currentProposal = DealProposal::query()
+                ->where('deal_id', $deal->id)
                 ->lockForUpdate()
                 ->first();
 
-            if ($currentProposal && ! in_array(strtolower((string) $currentProposal->status), ['draft', 'saved'], true)) {
-                $currentProposal->forceFill(['is_current' => false])->save();
-                $nextVersion = (int) $deal->proposals()->max('proposal_version') + 1;
-                $revision = $currentProposal->replicate([
-                    'status',
-                    'is_current',
-                    'line_items_snapshot',
-                    'catalog_snapshot',
-                    'revision_request_key',
-                    'client_access_token',
-                    'client_access_expires_at',
-                    'client_form_sent_to_email',
-                    'client_form_sent_at',
-                    'client_approved_at',
-                    'client_approved_by_name',
-                    'client_approval_note',
-                    'quotation_status',
-                    'quotation_finance_file_path',
-                    'quotation_client_file_path',
-                    'quotation_finance_started_at',
-                    'quotation_approved_at',
-                    'quotation_approved_by_name',
-                    'invoice_status',
-                    'invoice_file_path',
-                    'invoice_generated_at',
-                    'invoice_uploaded_at',
-                    'payment_confirmed_at',
-                    'payment_confirmed_by_name',
-                ]);
-                $revision->fill($validated);
-                $revision->forceFill([
-                    'proposal_version' => $nextVersion,
-                    'is_current' => true,
-                    'status' => 'Draft',
-                ]);
-                $revision->save();
+            $mapped = array_filter([
+                'service_type' => $validated['subject'] ?? null,
+                'our_proposal_text' => $validated['introduction'] ?? null,
+                'scope_of_service' => $validated['scope'] ?? null,
+            ], fn ($v) => $v !== null);
 
-                return $revision;
+            if (array_key_exists('discount', $validated) && $validated['discount'] !== null) {
+                $mapped['price_discount'] = (float) $validated['discount'];
+            }
+            if (array_key_exists('tax', $validated) && $validated['tax'] !== null) {
+                $mapped['price_tax'] = (float) $validated['tax'];
+            }
+            if (filled($validated['terms'] ?? null)) {
+                $deal->payment_terms = $validated['terms'];
+                $deal->save();
             }
 
             if ($currentProposal) {
-                $currentProposal->fill($validated);
+                $currentProposal->fill($mapped);
                 $currentProposal->save();
 
                 return $currentProposal;
             }
 
-            return $deal->proposals()->create([
-                ...$validated,
-                'proposal_version' => 1,
-                'is_current' => true,
+            return DealProposal::create([
+                'deal_id' => $deal->id,
                 'status' => 'Draft',
+                'prepared_by_id' => auth()->id(),
+                'prepared_by_name' => auth()->user()?->name ?: ($deal->owner_name ?: 'System'),
+                ...$mapped,
             ]);
         });
 
         app(DealHistoryService::class)->logProposalGenerated($deal, $proposal);
 
-        $msg = $proposal->proposal_version > 1
-            ? "Proposal revision (v{$proposal->proposal_version}) created and saved successfully."
-            : 'Proposal saved successfully.';
+        $msg = 'Proposal saved successfully.';
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -4429,73 +4497,39 @@ class DealController extends Controller
         ]);
 
         $revision = DB::transaction(function () use ($id, $validated): DealProposal {
-            $existingRevision = DealProposal::query()
-                ->where('revision_request_key', $validated['revision_request_key'])
-                ->first();
-
-            if ($existingRevision) {
-                abort_unless((int) $existingRevision->deal_id === $id, 409, 'This revision request was already used for another deal.');
-
-                return $existingRevision;
-            }
-
             $deal = Deal::query()->whereKey($id)->lockForUpdate()->firstOrFail();
-            $currentProposal = $deal->proposals()
-                ->where('is_current', true)
+            $currentProposal = DealProposal::query()
+                ->where('deal_id', $deal->id)
                 ->lockForUpdate()
                 ->first();
 
+            $mapped = array_filter([
+                'service_type' => $validated['subject'] ?? null,
+                'our_proposal_text' => $validated['introduction'] ?? null,
+                'scope_of_service' => $validated['scope'] ?? null,
+            ], fn ($v) => $v !== null);
+
+            if (array_key_exists('discount', $validated) && $validated['discount'] !== null) {
+                $mapped['price_discount'] = (float) $validated['discount'];
+            }
+            if (array_key_exists('tax', $validated) && $validated['tax'] !== null) {
+                $mapped['price_tax'] = (float) $validated['tax'];
+            }
+
             if (! $currentProposal) {
-                return $deal->proposals()->create([
-                    ...collect($validated)->except('revision_request_key')->all(),
-                    'proposal_version' => 1,
-                    'is_current' => true,
-                    'revision_request_key' => $validated['revision_request_key'],
+                return DealProposal::create([
+                    'deal_id' => $deal->id,
                     'status' => 'Draft',
+                    'prepared_by_id' => auth()->id(),
+                    'prepared_by_name' => auth()->user()?->name ?: ($deal->owner_name ?: 'System'),
+                    ...$mapped,
                 ]);
             }
 
-            if (in_array(strtolower((string) $currentProposal->status), ['draft', 'saved'], true)) {
-                $currentProposal->fill(collect($validated)->except('revision_request_key')->all());
-                $currentProposal->save();
-            }
+            $currentProposal->fill($mapped);
+            $currentProposal->forceFill(['status' => 'Draft'])->save();
 
-            $currentProposal->forceFill(['is_current' => false])->save();
-            $nextVersion = (int) $deal->proposals()->max('proposal_version') + 1;
-            $revision = $currentProposal->replicate([
-                'status',
-                'is_current',
-                'line_items_snapshot',
-                'catalog_snapshot',
-                'revision_request_key',
-                'client_access_token',
-                'client_access_expires_at',
-                'client_form_sent_to_email',
-                'client_form_sent_at',
-                'client_approved_at',
-                'client_approved_by_name',
-                'client_approval_note',
-                'quotation_status',
-                'quotation_finance_file_path',
-                'quotation_client_file_path',
-                'quotation_finance_started_at',
-                'quotation_approved_at',
-                'quotation_approved_by_name',
-                'invoice_status',
-                'invoice_file_path',
-                'invoice_generated_at',
-                'invoice_uploaded_at',
-                'payment_confirmed_at',
-                'payment_confirmed_by_name',
-            ]);
-            $revision->forceFill([
-                'proposal_version' => $nextVersion,
-                'is_current' => true,
-                'revision_request_key' => $validated['revision_request_key'],
-                'status' => 'Draft',
-            ])->save();
-
-            return $revision;
+            return $currentProposal;
         });
 
         if ($request->expectsJson()) {
@@ -4507,7 +4541,7 @@ class DealController extends Controller
 
         return redirect()
             ->route('deals.show', $id)
-            ->with('success', 'Proposal revision V'.$revision->proposal_version.' created as a draft.');
+            ->with('success', 'Proposal draft updated.');
     }
 
 
@@ -4536,7 +4570,7 @@ class DealController extends Controller
 
         abort_unless($this->canViewDeal($deal, request()->user()), 403);
 
-        if (! $deal->isStartCompleted()) {
+        if (! $deal->canOpenEngagementWorkspace()) {
             return redirect()
                 ->to(route('deals.show', $deal->id) . '#start')
                 ->with('error', 'Please complete the START workflow before accessing Engagement.');
@@ -4578,7 +4612,7 @@ class DealController extends Controller
 
         abort_unless($this->canViewDeal($deal, request()->user()), 403);
 
-        if (! $deal->isStartCompleted()) {
+        if (! $deal->canOpenEngagementWorkspace()) {
             return redirect()
                 ->to(route('deals.show', $deal->id) . '#start')
                 ->with('error', 'Please complete the START workflow before accessing Engagement.');
@@ -5097,29 +5131,18 @@ public function saveScope(Request $request, $id)
         }
 
         if ($request->boolean('autoprint')) {
-            $payload = $this->buildDealPdfPayload($deal);
-            $payload['autoPrint'] = true;
-            return view('pdf.deal', [
-                'dealFormData' => $payload,
-                'deal' => ['id' => $deal->id, 'deal_code' => $deal->deal_code],
-                'detail' => ['created_at' => $deal->created_at],
-                'autoPrint' => true,
-            ]);
+            $pdfData = $this->buildDealPdfPayload($deal);
+            $pdfData['autoPrint'] = true;
+            return view('pdf.deal', $pdfData);
         }
 
         if ($deal->proposal && $request->query('view') !== 'deal_form') {
             return app(DealProposalController::class)->download($deal);
         }
 
-        $payload = $this->buildDealPdfPayload($deal);
-        $payload['autoPrint'] = false;
+        $pdfData = $this->buildDealPdfPayload($deal);
+        $pdfData['autoPrint'] = false;
         $filename = 'deal-' . ($deal->deal_code ? Str::slug($deal->deal_code) : $deal->id) . '.pdf';
-        $pdfData = [
-            'dealFormData' => $payload,
-            'deal' => ['id' => $deal->id, 'deal_code' => $deal->deal_code],
-            'detail' => ['created_at' => $deal->created_at],
-            'autoPrint' => false,
-        ];
 
         if (class_exists(Pdf::class)) {
             $pdf = Pdf::loadView('pdf.deal', $pdfData)->setPaper('a4', 'portrait');
@@ -5142,15 +5165,9 @@ public function saveScope(Request $request, $id)
                 ->with('deal_access_denied', "You don't have access to this deal.");
         }
 
-        $payload = $this->buildDealPdfPayload($deal);
-        $payload['autoPrint'] = false;
+        $pdfData = $this->buildDealPdfPayload($deal);
+        $pdfData['autoPrint'] = false;
         $filename = 'deal-form-' . ($deal->deal_code ? Str::slug($deal->deal_code) : $deal->id) . '.pdf';
-        $pdfData = [
-            'dealFormData' => $payload,
-            'deal' => ['id' => $deal->id, 'deal_code' => $deal->deal_code],
-            'detail' => ['created_at' => $deal->created_at],
-            'autoPrint' => false,
-        ];
 
         if (class_exists(Pdf::class)) {
             $pdf = Pdf::loadView('pdf.deal', $pdfData)->setPaper('a4', 'portrait');
@@ -5193,7 +5210,7 @@ public function saveScope(Request $request, $id)
             'contactName' => $deal->contact ? trim($deal->contact->first_name . ' ' . $deal->contact->last_name) : ($deal->contact_name ?: '-'),
             'contactPosition' => $deal->getResolvedContactPosition(),
             'contactNumber' => $deal->getResolvedContactNumber(),
-            'companyName' => $deal->companyRecord?->company_name ?: ($deal->company ?: ($deal->customer_type === 'Individual' ? 'Individual Client' : '-')),
+            'companyName' => $deal->companyRecord?->company_name ?: ($deal->company_name ?: ($deal->company?->company_name ?: ($deal->customer_type === 'Individual' ? 'Individual Client' : '-'))),
             'date' => $deal->consultation_date ? $deal->consultation_date->format('F d, Y') : ($deal->created_at ? $deal->created_at->format('F d, Y') : date('F d, Y')),
         ];
 
@@ -5453,7 +5470,7 @@ public function saveScope(Request $request, $id)
         $mobile = $deal->getResolvedContactNumber() ?: ($deal->mobile ?: ($deal->mobile_number ?: ($contact?->phone ?: '-')));
         $position = $deal->getResolvedContactPosition() ?: ($deal->position ?: ($contact?->position ?: '-'));
         $address = $deal->address ?: ($contact?->contact_address ?: ($contact?->address ?: '-'));
-        $companyName = $deal->company ?: ($deal->company_name ?: ($companyRecord?->company_name ?: ($contact?->company_name ?: '-')));
+        $companyName = $deal->company_name ?: ($deal->company?->company_name ?: ($companyRecord?->company_name ?: ($contact?->company_name ?: '-')));
         $companyAddress = $deal->company_address ?: ($companyRecord?->address ?: ($contact?->company_address ?: '-'));
 
         // 4. Service Identification
@@ -5479,38 +5496,36 @@ public function saveScope(Request $request, $id)
         $scopeOfWork = $deal->scope_of_work ?: ($deal->proposal?->scope_of_service ?: '-');
 
         // 6. Client Requirements
-        $clientRequirements = [
-            [
-                'requirement' => 'Client Contact Form',
-                'provided' => 'Yes',
-                'pending' => '-',
-                'required_action' => '-',
-            ],
-            [
-                'requirement' => 'Deal Form',
-                'provided' => 'Yes',
-                'pending' => '-',
-                'required_action' => '-',
-            ],
-            [
-                'requirement' => 'Business Information Form',
-                'provided' => 'Yes',
-                'pending' => '-',
-                'required_action' => '-',
-            ],
-            [
-                'requirement' => 'Client Information Form',
-                'provided' => '-',
-                'pending' => 'Yes',
-                'required_action' => '-',
-            ],
-            [
-                'requirement' => 'Service Task Activation & Routing Tracker (Start)',
-                'provided' => '-',
-                'pending' => 'Yes',
-                'required_action' => '-',
-            ],
+        $parsedRequirements = $this->parseDealRequirementsState($deal->requirements_status);
+        $reqMap = $parsedRequirements['map'];
+        $reqCustom = $parsedRequirements['custom'];
+        $reqLabels = [
+            'client_contact_form' => 'Client Contact Form',
+            'deal_form' => 'Deal Form',
+            'business_information_form' => 'Business Information Form',
+            'client_information_form' => 'Client Information Form',
+            'service_task_activation_routing_tracker' => 'Service Task Activation & Routing Tracker (Start)',
+            'others' => 'Others',
         ];
+        $clientRequirements = [];
+        foreach ($reqLabels as $reqKey => $reqLabel) {
+            $st = $reqMap[$reqKey] ?? ($reqKey === 'deal_form' ? 'provided' : 'pending');
+            $clientRequirements[] = [
+                'requirement' => $reqLabel,
+                'provided' => $st === 'provided' ? 'Yes' : '-',
+                'pending' => $st === 'pending' ? 'Yes' : '-',
+                'required_action' => '-',
+            ];
+        }
+        foreach ($reqCustom as $customReq) {
+            $st = $customReq['status'] ?? 'pending';
+            $clientRequirements[] = [
+                'requirement' => 'Other: ' . $customReq['label'],
+                'provided' => $st === 'provided' ? 'Yes' : '-',
+                'pending' => $st === 'pending' ? 'Yes' : '-',
+                'required_action' => '-',
+            ];
+        }
 
         // 7. Timeline & Assessment
         $plannedStart = $deal->planned_start_date ? \Illuminate\Support\Carbon::parse($deal->planned_start_date)->format('M d, Y') : ($deal->service_start_date ? \Illuminate\Support\Carbon::parse($deal->service_start_date)->format('M d, Y') : '-');
@@ -5612,12 +5627,14 @@ public function saveScope(Request $request, $id)
             'scope_of_work' => $scopeOfWork,
             // Client Requirements
             'client_requirements' => $clientRequirements,
+            'client_requirements_custom' => $reqCustom,
             'requirements_status_map' => [
-                'client_contact_form' => $clientRequirements[0]['provided'] === 'Yes' ? 'provided' : 'pending',
-                'deal_form' => 'provided',
-                'business_information_form' => $clientRequirements[2]['provided'] === 'Yes' ? 'provided' : 'pending',
-                'client_information_form' => $clientRequirements[3]['provided'] === 'Yes' ? 'provided' : 'pending',
-                'service_task_activation_routing_tracker' => $clientRequirements[4]['provided'] === 'Yes' ? 'provided' : 'pending',
+                'client_contact_form' => $reqMap['client_contact_form'] ?? 'pending',
+                'deal_form' => $reqMap['deal_form'] ?? 'provided',
+                'business_information_form' => $reqMap['business_information_form'] ?? 'pending',
+                'client_information_form' => $reqMap['client_information_form'] ?? 'pending',
+                'service_task_activation_routing_tracker' => $reqMap['service_task_activation_routing_tracker'] ?? 'pending',
+                'others' => $reqMap['others'] ?? 'pending',
             ],
             // Timeline & Assessment
             'planned_start_date' => $plannedStart,
@@ -6125,6 +6142,39 @@ public function saveScope(Request $request, $id)
         return response()->json(['membership_id' => $revoked->id, 'assignment_status' => $revoked->assignment_status]);
     }
 
+    private function syncDealCommercialItemsToStart(Deal $deal, array $items): void
+    {
+        $serviceNames = [];
+        $productNames = [];
+        foreach ($items as $it) {
+            if (! is_array($it)) {
+                continue;
+            }
+            $name = trim((string) ($it['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            if (strtoupper((string) ($it['type'] ?? 'SERVICE')) === 'PRODUCT') {
+                $productNames[] = $name;
+            } else {
+                $serviceNames[] = $name;
+            }
+        }
+
+        $serviceNames = array_values(array_unique($serviceNames));
+        $productNames = array_values(array_unique($productNames));
+
+        $deal->services = json_encode($serviceNames);
+        $deal->products = json_encode($productNames);
+
+        \App\Models\Project::query()
+            ->where('deal_id', $deal->id)
+            ->update([
+                'services' => implode(', ', $serviceNames),
+                'products' => implode(', ', $productNames),
+            ]);
+    }
+
     private function hasIssuedProposalVersions(Deal $deal): bool
     {
         if (! Schema::hasTable('deal_proposal_versions')) {
@@ -6134,5 +6184,213 @@ public function saveScope(Request $request, $id)
         return DealProposalVersion::query()
             ->whereHas('proposal', fn ($query) => $query->where('deal_id', $deal->id))
             ->exists();
+    }
+
+    private function buildLinkedProjectStartContext(Project $project): array
+    {
+        $project->loadMissing([
+            'deal:id,deal_code,engagement_type,internal_sales_marketing,internal_finance,internal_president',
+            'contact:id,first_name,last_name,email,phone,company_name',
+            'company.primaryContact:id,first_name,middle_name,last_name,email,phone,company_name,cif_status,organization_type,business_type_organization,ownership_flag,foreign_business_nature',
+            'company.latestBif',
+            'starts' => fn ($query) => $query->latest(),
+            'sows' => fn ($query) => $query->latest(),
+        ]);
+
+        $start = $project->starts
+            ->sort(function ($left, $right) {
+                $rank = fn ($item) => match (strtolower((string) ($item->status ?? ''))) {
+                    'approved' => 1,
+                    'pending_approval' => 2,
+                    'rejected' => 3,
+                    default => 4,
+                };
+
+                $leftRank = $rank($left);
+                $rightRank = $rank($right);
+                if ($leftRank !== $rightRank) {
+                    return $leftRank <=> $rightRank;
+                }
+
+                $leftTime = optional($left->updated_at)->getTimestamp() ?? 0;
+                $rightTime = optional($right->updated_at)->getTimestamp() ?? 0;
+                if ($leftTime !== $rightTime) {
+                    return $rightTime <=> $leftTime;
+                }
+
+                return ((int) $right->id) <=> ((int) $left->id);
+            })
+            ->first();
+
+        $startChecklist = collect($start?->checklist ?? [])->whenEmpty(fn () => collect([
+            ['label' => 'Client Contact Form', 'status' => 'pending'],
+            ['label' => 'Deal Form', 'status' => 'pending'],
+            ['label' => 'Business Information Form', 'status' => 'pending'],
+            ['label' => 'Client Information Form', 'status' => 'pending'],
+            ['label' => 'Service Task Activation & Routing Tracker (Start)', 'status' => 'pending'],
+            ['label' => 'Others', 'status' => 'pending'],
+        ]));
+
+        $startKyc = (array) ($start?->kyc_requirements ?? []);
+        $hasVisibleKycRows = collect($startKyc['sole'] ?? [])->isNotEmpty()
+            || collect($startKyc['individual'] ?? [])->isNotEmpty()
+            || collect($startKyc['juridical'] ?? [])->isNotEmpty();
+        if (! $hasVisibleKycRows) {
+            $startKyc = ($this->projectProvisioner ?? app(ProjectProvisioner::class))->resolveDealWorkspaceStartKyc($project);
+        }
+
+        $startReqs = collect($start?->engagement_requirements ?? [])->whenEmpty(fn () => collect([[
+            'number' => 1,
+            'requirement' => '',
+            'notes' => '',
+            'purpose' => '',
+            'provided_by' => '',
+            'submitted_to' => '',
+            'assigned_to' => '',
+            'timeline' => '',
+        ]]));
+
+        $startApprovalSteps = collect($start?->approval_steps ?? [])->whenEmpty(fn () => collect([
+            ['requirement' => 'Client Contact Form', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Deal Form', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Business Information Form', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Client Information Form', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Service Task Activation & Routing Tracker (Start)', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Engagement-Specific Requirement', 'responsible_person' => 'Sales & Marketing/Consultant/Associate', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Proposal/Contract', 'responsible_person' => 'Sales & Marketing/Lead Consultant/Lead Associate', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Final Quote', 'responsible_person' => 'Lead Consultant/Lead Associate', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Invoice-Downpayment/Advance', 'responsible_person' => 'Finance', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Clearance', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+            ['requirement' => 'Turn Over', 'responsible_person' => 'Sales & Marketing', 'name_and_signature' => '', 'date_time_done' => ''],
+        ]));
+
+        $routing = collect($start?->routing ?? [])->whenEmpty(fn () => collect([
+            ['role' => 'Admin', 'status' => 'pending'],
+            ['role' => 'Lead Consultant', 'status' => 'pending'],
+            ['role' => 'Lead Associate', 'status' => 'pending'],
+            ['role' => 'Sales & Marketing', 'status' => 'pending'],
+        ]));
+
+        return [
+            'project' => $project,
+            'start' => $start,
+            'startChecklist' => $startChecklist,
+            'startKycOrganization' => (string) ($startKyc['organization_type'] ?? 'unknown'),
+            'startKycSole' => collect($startKyc['sole'] ?? []),
+            'startKycIndividual' => collect($startKyc['individual'] ?? []),
+            'startKycJuridical' => collect($startKyc['juridical'] ?? []),
+            'startReqs' => $startReqs,
+            'startApprovalSteps' => $startApprovalSteps,
+            'startClearance' => (array) ($start?->clearance ?? []),
+            'routing' => $routing,
+            'serviceMemo' => null,
+        ];
+    }
+
+    private function parseDealRequirementsState(mixed $raw): array
+    {
+        $map = [];
+        $custom = [];
+        $keyAliases = [
+            'client contact form' => 'client_contact_form',
+            'client_contact_form' => 'client_contact_form',
+            'deal form' => 'deal_form',
+            'deal_form' => 'deal_form',
+            'business information form' => 'business_information_form',
+            'business_information_form' => 'business_information_form',
+            'client information form' => 'client_information_form',
+            'client_information_form' => 'client_information_form',
+            'service task activation routing tracker' => 'service_task_activation_routing_tracker',
+            'service task activation & routing tracker (start)' => 'service_task_activation_routing_tracker',
+            'service_task_activation_routing_tracker' => 'service_task_activation_routing_tracker',
+            'others' => 'others',
+        ];
+
+        $segments = [];
+        if (is_string($raw)) {
+            $segments = array_map('trim', explode(';', $raw));
+        } elseif (is_array($raw)) {
+            $segments = $raw;
+        }
+
+        foreach ($segments as $segKey => $segment) {
+            if (is_string($segKey) && isset($keyAliases[strtolower(trim($segKey))])) {
+                $val = strtolower(trim((string) $segment));
+                if (in_array($val, ['provided', 'pending'], true)) {
+                    $map[$keyAliases[strtolower(trim($segKey))]] = $val;
+                }
+                continue;
+            }
+            if (! is_string($segment) || trim($segment) === '') {
+                continue;
+            }
+            $trimmed = trim($segment);
+            if (preg_match('/^other\s*:\s*(.+)$/i', $trimmed, $m)) {
+                $body = trim($m[1]);
+                $status = 'pending';
+                if (preg_match('/^(.*?)\s*(?::|\|)\s*(provided|pending)\s*$/i', $body, $sm)) {
+                    $label = trim($sm[1]);
+                    $status = strtolower($sm[2]);
+                } else {
+                    $label = $body;
+                }
+                if ($label !== '') {
+                    $custom[] = [
+                        'label' => $label,
+                        'status' => $status,
+                        'raw' => $label . ': ' . $status,
+                    ];
+                }
+                continue;
+            }
+            if (preg_match('/^([^:]+?)\s*:\s*(provided|pending)\s*$/i', $trimmed, $km)) {
+                $alias = $keyAliases[strtolower(trim($km[1]))] ?? null;
+                if ($alias) {
+                    $map[$alias] = strtolower($km[2]);
+                }
+            }
+        }
+
+        return ['map' => $map, 'custom' => $custom];
+    }
+
+    private function serializeDealRequirementsState(array $statusMap, array $customEntries): string
+    {
+        $ordered = [
+            'client_contact_form' => 'client contact form',
+            'deal_form' => 'deal form',
+            'business_information_form' => 'business information form',
+            'client_information_form' => 'client information form',
+            'service_task_activation_routing_tracker' => 'service task activation routing tracker',
+            'others' => 'others',
+        ];
+
+        $parts = [];
+        foreach ($ordered as $key => $label) {
+            $val = strtolower(trim((string) ($statusMap[$key] ?? '')));
+            if (in_array($val, ['provided', 'pending'], true)) {
+                $parts[] = $label . ': ' . $val;
+            }
+        }
+
+        foreach ($customEntries as $entry) {
+            $entryStr = trim((string) $entry);
+            if ($entryStr === '') {
+                continue;
+            }
+            $entryStr = preg_replace('/^other\s*:\s*/i', '', $entryStr);
+            if (preg_match('/^(.*?)\s*:\s*(provided|pending)\s*$/i', $entryStr, $m)) {
+                $label = trim($m[1]);
+                $status = strtolower($m[2]);
+            } else {
+                $label = $entryStr;
+                $status = 'pending';
+            }
+            if ($label !== '') {
+                $parts[] = 'Other: ' . $label . ': ' . $status;
+            }
+        }
+
+        return implode('; ', $parts);
     }
 }

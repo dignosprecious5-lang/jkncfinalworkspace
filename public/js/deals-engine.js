@@ -7671,6 +7671,9 @@
 
         // Only current client-approved items with server-recorded allocations can enter START.
         const allServices = financeProposalItemsList.filter(item => item.ready).map(item => ({...item, division: item.route || 'Regular'}));
+        const pendingItems = financeProposalItemsList.length > 0
+            ? financeProposalItemsList.filter(item => !item.ready)
+            : (Array.isArray(window.DEAL_BOOTSTRAP?.dealLineItems) ? window.DEAL_BOOTSTRAP.dealLineItems : []);
         // Map already allocated items across existing batches
         const allocatedMap = {};
         startBatches.forEach(b => {
@@ -7685,11 +7688,26 @@
 
         if (checklist) {
             if (allServices.length === 0) {
-                checklist.innerHTML = `
-                    <div style="padding: 12px; text-align: center; color: #64748b; font-size: 13px;">
-                        No services found in deal proposal. Please add line items under Services & Pricing first.
-                    </div>
-                `;
+                if (pendingItems.length > 0) {
+                    const pendingRows = pendingItems.map(it => `
+                        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: #475569; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 8px 12px; margin-bottom: 6px;">
+                            <span style="font-weight: 500;">${escapeStartHtml(it.name || 'Service Item')}</span>
+                            <span style="font-size: 11px; background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 4px; font-weight: 600;">Awaiting Proposal Approval &amp; Payment</span>
+                        </div>
+                    `).join('');
+                    checklist.innerHTML = `
+                        <div style="margin-bottom: 6px; font-size: 12px; color: #64748b;">
+                            Services &amp; Pricing items found, but they require client proposal approval and recorded payment before START batch activation:
+                        </div>
+                        ${pendingRows}
+                    `;
+                } else {
+                    checklist.innerHTML = `
+                        <div style="padding: 12px; text-align: center; color: #64748b; font-size: 13px;">
+                            No services found in Services &amp; Pricing. Please add line items under Services &amp; Pricing first.
+                        </div>
+                    `;
+                }
             } else {
                 let unallocatedCount = 0;
                 let html = allServices.map((item) => {

@@ -510,6 +510,20 @@
     display: none !important;
 }
 
+/* Per-stage independent vertical scroll */
+.kanban-column {
+    max-height: calc(100vh - 190px);
+}
+.column-content {
+    overflow-y: auto;
+    min-height: 80px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.column-content::-webkit-scrollbar {
+    display: none;
+}
+
 
  
  
@@ -2172,6 +2186,20 @@
 }
 .stage-description {
     display: none !important;
+}
+
+/* Per-stage independent vertical scroll */
+.kanban-column {
+    max-height: calc(100vh - 190px);
+}
+.column-content {
+    overflow-y: auto;
+    min-height: 80px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.column-content::-webkit-scrollbar {
+    display: none;
 }
 
 

@@ -10,7 +10,7 @@
         || ($startKycOrganization === 'unknown' && $startKycSole->isNotEmpty() && $startKycJuridical->isEmpty());
     $isIndividualKyc = in_array($startKycOrganization, ['individual'], true);
     $activeKycItems = ($isSoleKyc ? $startKycSole : ($isIndividualKyc ? $startKycIndividual : $startKycJuridical))
-        ->filter(fn ($item) => is_array($item) && (bool) ($item['required'] ?? false))
+        ->filter(fn ($item) => is_array($item) && (bool) ($item['required'] ?? ($item['auto_checked'] ?? false)))
         ->values();
 
     $startStatus = $currentStartStatus ?? ($start?->status ?? 'Draft');

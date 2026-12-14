@@ -549,8 +549,8 @@ class ProjectController extends Controller
 
         $dealRequiresStart = $project->deal_id
             && $project->deal
-            && method_exists($project->deal, 'isStartCompleted')
-            && ! $project->deal->isStartCompleted();
+            && method_exists($project->deal, 'canOpenEngagementWorkspace')
+            && ! $project->deal->canOpenEngagementWorkspace();
 
         if ($project->isShell() || $dealRequiresStart) {
             return $project->deal_id
@@ -650,7 +650,7 @@ class ProjectController extends Controller
 
     public function downloadStartPdf(Project $project)
     {
-        $this->authorizeProjectAccess(request(), $project);
+        $this->authorizeStartFormAccess(request(), $project);
         $payload = $this->buildProjectDocumentPayload($project);
         extract($payload);
         $contactName = trim(collect([$project->contact?->first_name, $project->contact?->last_name])->filter()->implode(' '))
@@ -696,7 +696,7 @@ class ProjectController extends Controller
 
     public function downloadServiceMemoPdf(Project $project): \Symfony\Component\HttpFoundation\Response
     {
-        $this->authorizeProjectAccess(request(), $project);
+        $this->authorizeStartFormAccess(request(), $project);
         $payload = $this->buildProjectDocumentPayload($project);
         extract($payload);
 
@@ -711,7 +711,7 @@ class ProjectController extends Controller
 
     public function updateStart(Request $request, Project $project): RedirectResponse
     {
-        $this->authorizeProjectAccess($request, $project);
+        $this->authorizeStartFormAccess($request, $project);
         $validated = $this->validateStartPayload($request);
         $this->persistStartForm($request, $project, $validated);
 
@@ -720,7 +720,7 @@ class ProjectController extends Controller
 
     public function submitStartForApproval(Request $request, Project $project): RedirectResponse
     {
-        $this->authorizeProjectAccess($request, $project);
+        $this->authorizeStartFormAccess($request, $project);
         $validated = $this->validateStartPayload($request);
         $start = $this->persistStartForm($request, $project, $validated);
 
@@ -2263,6 +2263,14 @@ class ProjectController extends Controller
             }
         }
 
+        $type = Str::lower(trim((string) $project->engagement_type));
+        $isRegular = str_contains($type, 'regular') && ! str_contains($type, 'hybrid');
+        if ($isRegular) {
+            return redirect()
+                ->route('regular.show', ['regular' => $project->id, 'tab' => 'start'])
+                ->with('success', $message);
+        }
+
         return redirect()
             ->route('project.show', ['project' => $project->id, 'tab' => 'sow'])
             ->with('success', $message);
@@ -3284,6 +3292,26 @@ class ProjectController extends Controller
             $isHybrid = str_contains($type, 'hybrid');
             abort_if($isRegular || $isHybrid, 404);
         }
+    }
+
+    private function authorizeStartFormAccess(Request $request, Project $project): void
+    {
+        $user = $request->user();
+        abort_unless(
+            $user && (
+                $user->isSuperAdmin()
+                || $user->isAdmin()
+                || $user->hasPermission('access_project')
+                || $user->hasPermission('access_regular')
+                || $user->hasPermission('access_deals')
+            ),
+            403,
+            'Unauthorized access to START form.'
+        );
+
+        $type = Str::lower(trim((string) $project->engagement_type));
+        $isHybrid = str_contains($type, 'hybrid');
+        abort_if($isHybrid, 404);
     }
 
     private function resolveProjectClientEmail(Project $project): ?string

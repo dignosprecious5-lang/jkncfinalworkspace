@@ -669,6 +669,15 @@ Route::middleware(['auth', 'prevent-back-history', \App\Http\Middleware\EnsurePa
     Route::post('/project/{project}/cancel', [ProjectController::class, 'cancel'])->name('project.cancel');
     Route::get('/project/{project}/start/download', [ProjectController::class, 'downloadStartPdf'])->name('project.start.download');
     Route::get('/project/{project}/service-memo/download', [ProjectController::class, 'downloadServiceMemoPdf'])->name('project.service-memo.download');
+    Route::get('/project/{project}/start', function (\App\Models\Project $project) {
+        $type = strtolower(trim((string) $project->engagement_type));
+        $isRegular = str_contains($type, 'regular') && ! str_contains($type, 'hybrid');
+        if ($isRegular) {
+            return redirect()->route('regular.show', ['regular' => $project->id, 'tab' => 'start']);
+        }
+
+        return redirect()->route('project.show', ['project' => $project->id, 'tab' => 'start']);
+    })->name('project.start.show');
     Route::post('/project/{project}/start', [ProjectController::class, 'updateStart'])->name('project.start.update');
     Route::post('/project/{project}/start/submit', [ProjectController::class, 'submitStartForApproval'])->name('project.start.submit');
     Route::post('/project/{project}/start/approve', [ProjectController::class, 'approveStart'])->name('project.start.approve');

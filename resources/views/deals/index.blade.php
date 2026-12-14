@@ -634,14 +634,34 @@
                                             </div> 
  
  
-                                            {{-- OWNER --}} 
+                                            {{-- OWNER --}}
+                                            @php
+                                                $cardOwner = $deal->owner_name
+                                                    ?: ($deal->assigned_consultant
+                                                    ?: ($deal->lead_consultant
+                                                    ?: ($deal->assigned_associate
+                                                    ?: ($deal->lead_associate_assigned
+                                                    ?: ($deal->user?->name ?: 'Unassigned')))));
+
+                                                if (strcasecmp(trim($cardOwner), 'Unassigned') === 0 || trim($cardOwner) === '') {
+                                                    $cardOwner = 'Unassigned';
+                                                    $cardOwnerInitials = 'U';
+                                                } else {
+                                                    $nameParts = preg_split('/\s+/', trim($cardOwner), -1, PREG_SPLIT_NO_EMPTY);
+                                                    $firstChar = mb_strtoupper(mb_substr($nameParts[0] ?? '', 0, 1));
+                                                    $lastChar = count($nameParts) > 1
+                                                        ? mb_strtoupper(mb_substr($nameParts[count($nameParts) - 1] ?? '', 0, 1))
+                                                        : '';
+                                                    $cardOwnerInitials = $firstChar . $lastChar;
+                                                }
+                                            @endphp
                                             <div class="deal-owner"> 
                                                 <span class="owner-avatar"> 
-                                                    {{ strtoupper(substr($deal->owner_name ?: ($deal->user?->name ?: 'UN'), 0, 2)) }} 
+                                                    {{ $cardOwnerInitials }} 
                                                 </span> 
  
                                                 <span class="owner-name"> 
-                                                    {{ $deal->owner_name ?: ($deal->user?->name ?: 'Unassigned') }} 
+                                                    {{ $cardOwner }} 
                                                 </span> 
                                             </div> 
  

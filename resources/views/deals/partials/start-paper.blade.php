@@ -9,6 +9,9 @@
         ->values()
         ->all();
 
+    $projectStart = $deal->project?->starts?->sortByDesc('id')?->first()
+        ?? $deal->projects?->flatMap->starts?->sortByDesc('id')?->first();
+
     $dealContactName = trim(
         implode(' ', array_filter([
             $deal->salutation,
@@ -17,19 +20,22 @@
             $deal->last_name,
             $deal->name_extension
         ]))
-    ) ?: ($deal->primary_contact_name ?: ($deal->contact?->full_name ?: '—'));
+    ) ?: ($deal->primary_contact_name ?: ($deal->contact?->full_name ?: trim(($deal->contact?->first_name ?? '') . ' ' . ($deal->contact?->last_name ?? '')) ?: ($deal->project?->client_name ?: '—')));
 
-    $dealBusinessName = $deal->company ?: '—';
+    $dealBusinessName = $deal->company_name ?: ($deal->company ?: ($deal->companyRecord?->company_name ?: ($deal->account?->account_name ?: ($deal->project?->business_name ?: '—'))));
     $dealRefNo = $deal->deal_code ?: '—';
 
     // Service areas
-    $serviceAreasText = is_array($deal->service_areas) ? implode(', ', array_filter($deal->service_areas)) : ($deal->service_areas ?: '—');
+    $rawServiceAreas = $deal->service_area ?: ($deal->service_areas ?: ($deal->project?->service_area ?: null));
+    $serviceAreasText = is_array($rawServiceAreas) ? implode(', ', array_filter($rawServiceAreas)) : ($rawServiceAreas ?: '—');
 
     // Products
-    $productsText = is_array($deal->products) ? implode(', ', array_filter($deal->products)) : ($deal->products ?: ($deal->product_type ?: '—'));
+    $rawProducts = $deal->products ?: ($deal->product_type ?: ($deal->project?->products ?: null));
+    $productsText = is_array($rawProducts) ? implode(', ', array_filter($rawProducts)) : ($rawProducts ?: '—');
 
     // Services
-    $servicesText = is_array($deal->services) ? implode(', ', array_filter($deal->services)) : ($deal->services ?: '');
+    $rawServices = $deal->services ?: ($deal->project?->services ?: null);
+    $servicesText = is_array($rawServices) ? implode(', ', array_filter($rawServices)) : ($rawServices ?: '');
     if (empty($servicesText) && !empty($deal->services_products)) {
         $servicesText = is_array($deal->services_products) 
             ? implode(', ', array_map(fn($item) => is_array($item) ? ($item['name'] ?? $item['title'] ?? '') : (string)$item, array_filter($deal->services_products))) 
@@ -40,12 +46,12 @@
     }
 
     // Engagement Type
-    $engagementTypeText = $deal->engagement_type ?: ($deal->hasProjectEngagement() ? 'Project' : ($deal->hasRegularEngagement() ? 'Retainer' : 'Project'));
+    $engagementTypeText = $deal->engagement_type ?: ($deal->project?->engagement_type ?: ($deal->hasProjectEngagement() ? 'Project' : ($deal->hasRegularEngagement() ? 'Retainer' : 'Project')));
 
     // Dates
-    $dateFormStr = optional($deal->created_at)->format('m/d/Y') ?: now()->format('m/d/Y');
-    $dateStartedStr = optional($deal->planned_start_date)->format('m/d/Y') ?: '';
-    $dateCompletedStr = optional($deal->estimated_completion_date)->format('m/d/Y') ?: '';
+    $dateFormStr = optional($projectStart?->form_date ?? $deal->created_at)->format('m/d/Y') ?: now()->format('m/d/Y');
+    $dateStartedStr = optional($projectStart?->date_started ?? $deal->planned_start_date)->format('m/d/Y') ?: '';
+    $dateCompletedStr = optional($projectStart?->date_completed ?? $deal->estimated_completion_date)->format('m/d/Y') ?: '';
 
     // START status
     $dealStartBatches = collect($deal->startRecords ?? [])->whenEmpty(fn () => collect($deal->start_batches ?? []));
@@ -55,6 +61,8 @@
     } elseif ($dealStartBatches->isNotEmpty()) {
         $latestBatch = $dealStartBatches->sortByDesc('id')->first();
         $currentStartStatus = data_get($latestBatch, 'status') ?: 'Draft';
+    } elseif ($projectStart && filled($projectStart->status)) {
+        $currentStartStatus = ucwords(str_replace('_', ' ', (string) $projectStart->status));
     }
 
     // Engagement Requirements
@@ -87,21 +95,53 @@
             }
         }
     }
+    if ($startReqRows->isEmpty() && $projectStart && is_array($projectStart->engagement_requirements) && count($projectStart->engagement_requirements) > 0) {
+        foreach ($projectStart->engagement_requirements as $reqRow) {
+            $reqArr = is_array($reqRow) ? $reqRow : ['requirement' => (string) $reqRow];
+            $startReqRows->push([
+                'req' => $reqArr['requirement'] ?? ($reqArr['name'] ?? ($reqArr['label'] ?? 'Requirement')),
+                'notes' => $reqArr['notes'] ?? ($reqArr['remarks'] ?? '—'),
+                'purpose' => $reqArr['purpose'] ?? 'START intake',
+                'provided_by' => $reqArr['provided_by'] ?? 'Client',
+                'submitted_to' => $reqArr['submitted_to'] ?? 'Sales & Marketing',
+                'assigned_to' => $reqArr['assigned_to'] ?? ($deal->assigned_associate ?? ($deal->assigned_consultant ?? 'Project Team')),
+                'timeline' => $reqArr['timeline'] ?? ($dateStartedStr ?: 'To be scheduled'),
+            ]);
+        }
+    }
     if ($startReqRows->isEmpty()) {
-        $startReqRows->push([
-            'req' => 'Initial intake and supporting documents',
-            'notes' => '',
-            'purpose' => 'START intake',
-            'provided_by' => 'Client',
-            'submitted_to' => 'Sales & Marketing',
-            'assigned_to' => $clearanceLeadConsultant ?? 'John Kelly Abalde',
-            'timeline' => 'To be scheduled',
-        ]);
+        $fallbackServices = collect(explode(',', (string) ($servicesText !== '—' ? $servicesText : '')))
+            ->map(fn ($s) => trim($s))
+            ->filter()
+            ->values();
+        if ($fallbackServices->isNotEmpty()) {
+            foreach ($fallbackServices as $svcName) {
+                $startReqRows->push([
+                    'req' => $svcName,
+                    'notes' => '—',
+                    'purpose' => 'START intake',
+                    'provided_by' => 'Client',
+                    'submitted_to' => 'Sales & Marketing',
+                    'assigned_to' => $deal->lead_consultant ?: ($deal->assigned_consultant ?: ($deal->assigned_associate ?: 'Project Team')),
+                    'timeline' => $dateStartedStr ?: 'To be scheduled',
+                ]);
+            }
+        } else {
+            $startReqRows->push([
+                'req' => 'Initial intake and supporting documents',
+                'notes' => '',
+                'purpose' => 'START intake',
+                'provided_by' => 'Client',
+                'submitted_to' => 'Sales & Marketing',
+                'assigned_to' => $clearanceLeadConsultant ?? ($deal->lead_consultant ?: ($deal->assigned_consultant ?: 'Project Team')),
+                'timeline' => $dateStartedStr ?: 'To be scheduled',
+            ]);
+        }
     }
 
-    $cLeadConsultant = $clearanceLeadConsultant ?? ($deal->lead_consultant ?: ($deal->assigned_consultant ?: 'John Kelly Abalde'));
-    $cLeadAssociate = $clearanceLeadAssociate ?? ($deal->lead_associate ?: ($deal->assigned_associate ?: 'John Kelly Abalde'));
-    $cSalesMarketing = $clearanceSalesMarketing ?? ($deal->internal_sales_marketing ?: ($deal->sales_marketing ?: 'Mari Louise Chua'));
+    $cLeadConsultant = $clearanceLeadConsultant ?? ($deal->lead_consultant ?: ($deal->assigned_consultant ?: '—'));
+    $cLeadAssociate = $clearanceLeadAssociate ?? ($deal->lead_associate_assigned ?: ($deal->lead_associate ?: ($deal->assigned_associate ?: '—')));
+    $cSalesMarketing = $clearanceSalesMarketing ?? ($deal->internal_sales_marketing ?: ($deal->referred_closed_by ?: ($deal->sales_marketing ?: '—')));
     $cTeamLead = $deal->team_lead ?? '';
 @endphp
 

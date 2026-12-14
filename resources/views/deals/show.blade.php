@@ -3,7 +3,7 @@
         $primaryContact = $deal->dealContacts->firstWhere('is_primary', true) ?: $deal->dealContacts->first();
         $contactEmail = $deal->email ?: ($primaryContact?->email ?: ($deal->contact?->email ?: ''));
         $contactMobile = $deal->mobile_number ?: ($primaryContact?->mobile_number ?: ($deal->contact?->phone ?: ''));
-        $meaningfulDealTitle = $deal->deal_title ?: ($deal->company_name ?: ($deal->primary_contact_name ?: 'Deal #' . $deal->id));
+        $meaningfulDealTitle = $deal->deal_title ?: ($deal->company?->company_name_name ?: ($deal->primary_contact_name ?: 'Deal #' . $deal->id));
         $listValue = function($val) {
             if (is_array($val)) return implode(', ', array_filter($val));
             if (is_string($val)) {
@@ -38,7 +38,7 @@
 
     $contactName = trim(
         implode(' ', array_filter([
-            $deal->salutation,
+            ($deal->salutation && $deal->salutation !== '-') ? $deal->salutation : null,
             $deal->first_name,
             $deal->middle_initial,
             $deal->last_name,
@@ -53,6 +53,7 @@
 
     $dealStartBatches = $deal->startRecords ?? collect();
     $isStartCompleted = $deal->isStartCompleted();
+    $canOpenEngagement = $isStartCompleted || in_array($currentStage, ['Activation', 'Closed Won', 'Closed Lost'], true) || $deal->projects->contains(fn ($p) => ! $p->isShell());
     $hasProject = $deal->hasProjectEngagement();
     $hasRegular = $deal->hasRegularEngagement();
     $isHybrid = $deal->isHybridEngagement();
@@ -373,7 +374,7 @@
         $headerDaysRemaining = $headerExpDate ? (int) now()->startOfDay()->diffInDays($headerExpDate->startOfDay(), false) : null;
         $dealCodeDisplay = $deal->deal_code ?: ('CONDEAL-' . date('Y') . '-' . str_pad($deal->id, 3, '0', STR_PAD_LEFT));
         $totalValNumber = (float) ($deal->total_estimated_engagement_value ?: ($deal->amount ?: 0));
-        $clientDisplay = $deal->company_name ?: ($deal->company ?: ($contactName !== 'Not provided' ? $contactName : ($deal->deal_title ?: 'Untitled Deal')));
+        $clientDisplay = $deal->company_name ?: ($deal->company?->company_name ?: ($contactName !== 'Not provided' ? $contactName : ($deal->deal_title ?: 'Untitled Deal')));
         $primaryContactDisplay = $contactName !== 'Not provided' ? $contactName : ($deal->primary_contact_name ?: ($deal->first_name ? trim($deal->first_name . ' ' . $deal->last_name) : 'Not provided'));
         // Dynamic Next Action derivation: Single most important pending action with owner/due date
         $resolvedNextAction = null;
@@ -388,8 +389,17 @@
             $resolvedNextAction = $pendingClientAction->title
                 ?: ($pendingClientAction->action_type ? ucwords(str_replace('_', ' ', $pendingClientAction->action_type)) : 'Pending Client Action');
             $resolvedNextOwner = $pendingClientAction->assigned_to
-                ?: ($pendingClientAction->requested_by
-                ?: ($deal->owner_name ?: ($deal->assigned_consultant ?: ($deal->user?->name ?: 'Unassigned'))));
+                ?: $pendingClientAction->requested_by
+                ?: $deal->owner_name
+                ?: $deal->assigned_consultant
+                ?: $deal->lead_consultant
+                ?: $deal->assigned_associate
+                ?: $deal->lead_associate_assigned
+                ?: $deal->internal_sales_marketing
+                ?: $deal->referred_closed_by
+                ?: $deal->prepared_by
+                ?: $deal->user?->name
+                ?: 'Unassigned';
             $resolvedNextDue = $pendingClientAction->due_date
                 ? $pendingClientAction->due_date->format('M d, Y')
                 : ($deal->client_preferred_completion_date ? $deal->client_preferred_completion_date->format('M d, Y') : ($deal->expected_close ? $deal->expected_close->format('M d, Y') : 'TBD'));
@@ -469,7 +479,17 @@
 
         // Fallback owner & due date
         if ($resolvedNextAction) {
-            $resolvedNextOwner = $resolvedNextOwner ?: ($deal->owner_name ?: ($deal->assigned_consultant ?: ($deal->assigned_associate ?: ($deal->user?->name ?: 'Unassigned'))));
+            $resolvedNextOwner = $resolvedNextOwner
+                ?: $deal->owner_name
+                ?: $deal->assigned_consultant
+                ?: $deal->lead_consultant
+                ?: $deal->assigned_associate
+                ?: $deal->lead_associate_assigned
+                ?: $deal->internal_sales_marketing
+                ?: $deal->referred_closed_by
+                ?: $deal->prepared_by
+                ?: $deal->user?->name
+                ?: 'Unassigned';
             $resolvedNextDue = $resolvedNextDue ?: ($deal->client_preferred_completion_date ? $deal->client_preferred_completion_date->format('M d, Y') : ($deal->expected_close ? $deal->expected_close->format('M d, Y') : 'TBD'));
         }
         // Accurate dynamic status badges derived from actual business workflow
@@ -770,8 +790,8 @@
                         class="deal-nav-item" 
                         data-tab="engagment" 
                         id="dealNavTabEngagement"
-                        data-locked="{{ !$isStartCompleted ? 'true' : 'false' }}"
-                        title="{{ !$isStartCompleted ? 'Please complete the START workflow before accessing Engagement.' : 'Engagement' }}"
+                        data-locked="{{ !$canOpenEngagement ? 'true' : 'false' }}"
+                        title="{{ !$canOpenEngagement ? 'Please complete the START workflow before accessing Engagement.' : 'Engagement' }}"
                         onclick="if (this.getAttribute('data-locked') === 'true') { return window.handleLockedEngagementTab(event); } else { return switchDealNavTab('engagment', this); }"
                     >
                         Engagement
@@ -830,7 +850,7 @@
                     <div class="detail-item">
                         <div class="detail-label">Company Name</div>
                         <div class="detail-value">
-                            {{ $display($deal->company ?: ($deal->company_name ?: ($deal->customer_type === 'Individual' ? 'Not applicable' : null))) }}
+                            {{ $display($deal->company_name ?: ($deal->company?->company_name?->company_name ?: ($deal->company?->company_nameRecord?->company_name ?: ($deal->customer_type === 'Individual' ? 'Not applicable' : null)))) }}
                         </div>
                     </div>
 
@@ -1236,20 +1256,54 @@
                     </div>
 
                     <div class="start-actions">
+                        @if (($startSectionAvailable ?? false) && ($project ?? null))
+                            <a href="{{ route('project.start.download', $project) }}" class="start-action">
+                                <span>▣</span>
+                                Download START PDF
+                            </a>
 
-                        <a href="#start-form"
-                           onclick="downloadStartPdf(); return false;"
-                           class="start-action">
-                            <span>▣</span>
-                            Download START PDF
-                        </a>
+                            <button type="button" class="start-action" data-open-start-drawer="deal-overview-start-drawer-{{ $project->id }}">
+                                <span>✎</span>
+                                Edit START
+                            </button>
 
-                        <a href="#start-form"
-                           onclick="openCreateStartBatchModal(); return false;"
-                           class="start-action">
-                            <span>✎</span>
-                            Edit START
-                        </a>
+                            @if (strtolower((string) ($start?->status ?? 'pending')) === 'approved' && $start?->approved_at)
+                                @php
+                                    $dealServiceMemoPath = (string) data_get($start?->attachments, 'service_memo_pdf_path', '');
+                                    $dealServiceMemoDownloadUrl = $dealServiceMemoPath !== '' ? route('uploads.show', ['path' => $dealServiceMemoPath, 'download' => 1]) : null;
+                                @endphp
+                                @if ($dealServiceMemoDownloadUrl)
+                                    <a href="{{ $dealServiceMemoDownloadUrl }}" class="start-action">
+                                        <span>▣</span>
+                                        Download Service Memo
+                                    </a>
+                                @else
+                                    <a href="{{ route('project.service-memo.download', $project) }}" class="start-action">
+                                        <span>▣</span>
+                                        Generate Service Memo
+                                    </a>
+                                @endif
+                            @endif
+
+                            <a href="{{ route('project.show', ['project' => $project->id, 'tab' => 'start']) }}" class="start-action">
+                                <span>↗</span>
+                                Open Full Project
+                            </a>
+                        @else
+                            <a href="#start-form"
+                               onclick="downloadStartPdf(); return false;"
+                               class="start-action">
+                                <span>▣</span>
+                                Download START PDF
+                            </a>
+
+                            <a href="#start-form"
+                               onclick="openCreateStartBatchModal(); return false;"
+                               class="start-action">
+                                <span>✎</span>
+                                Edit START
+                            </a>
+                        @endif
                         @if ($canConfigureKyc ?? false)
                             <button type="button" class="start-action" onclick="openClientKycRequirementsModal()">Configure KYC</button>
                         @endif
@@ -1258,7 +1312,27 @@
 
                 </div>
 
-                @include('deals.partials.start-paper')
+                @if (($startSectionAvailable ?? false) && ($project ?? null))
+                    <div style="overflow-x: auto; padding: 4px 0;">
+                        @include('project.partials.tab-start', [
+                            'project' => $project,
+                            'start' => $start,
+                            'startChecklist' => $startChecklist,
+                            'startKycOrganization' => $startKycOrganization,
+                            'startKycSole' => $startKycSole,
+                            'startKycIndividual' => $startKycIndividual ?? collect(),
+                            'startKycJuridical' => $startKycJuridical,
+                            'startReqs' => $startReqs,
+                            'startApprovalSteps' => $startApprovalSteps,
+                            'startClearance' => $startClearance,
+                            'routing' => $routing,
+                            'startDrawerId' => 'deal-overview-start-drawer',
+                            'startRedirectUrl' => route('deals.show', $deal->id) . '#start-form',
+                        ])
+                    </div>
+                @else
+                    @include('deals.partials.start-paper')
+                @endif
 
             </section>
 
@@ -1967,10 +2041,10 @@
                                                 {{ $contactName ?: ($deal->primary_contact_name ?: '-') }}
                                             </div>
                                             <div class="pdf-cover-business-name">
-                                                {{ $deal->company ?: ($deal->company_name ?: ($deal->deal_title ?: '-')) }}
+                                                {{ $deal->company ?: ($deal->company?->company_name_name ?: ($deal->deal_title ?: '-')) }}
                                             </div>
                                             <div class="pdf-cover-address">
-                                                {{ $deal->address ?: ($deal->company_address ?: '-') }}
+                                                {{ $deal->address ?: ($deal->company?->company_name_address ?: '-') }}
                                             </div>
                                         </div>
 
@@ -2785,7 +2859,7 @@
                                                 <div class="doc-signature-title">For the Client</div>
                                                 <div class="doc-signature-line">
                                                     <div class="doc-signatory-name">{{ $contactName ?: ($deal->primary_contact_name ?: '-') }}</div>
-                                                    <div class="doc-signatory-role">{{ $deal->company ?: ($deal->company_name ?: '-') }}</div>
+                                                    <div class="doc-signatory-role">{{ $deal->company ?: ($deal->company?->company_name_name ?: '-') }}</div>
                                                 </div>
                                             </div>
 
@@ -3285,20 +3359,36 @@
                         </div>
 
                         <div class="start-actions">
+                            @if (($startSectionAvailable ?? false) && ($project ?? null))
+                                <a href="{{ route('project.start.download', $project) }}" class="start-action">
+                                    <span>▣</span>
+                                    Download START PDF
+                                </a>
 
-                            <a href="#start-form"
-                               onclick="downloadStartPdf(); return false;"
-                               class="start-action">
-                                <span>▣</span>
-                                Download START PDF
-                            </a>
+                                <button type="button" class="start-action" data-open-start-drawer="deal-tab-start-drawer-{{ $project->id }}">
+                                    <span>✎</span>
+                                    Edit START
+                                </button>
 
-                            <a href="#start-form"
-                               onclick="openCreateStartBatchModal(); return false;"
-                               class="start-action">
-                                <span>✎</span>
-                                Edit START
-                            </a>
+                                <a href="{{ route('project.show', ['project' => $project->id, 'tab' => 'start']) }}" class="start-action">
+                                    <span>↗</span>
+                                    Open Full Project
+                                </a>
+                            @else
+                                <a href="#start-form"
+                                   onclick="downloadStartPdf(); return false;"
+                                   class="start-action">
+                                    <span>▣</span>
+                                    Download START PDF
+                                </a>
+
+                                <a href="#start-form"
+                                   onclick="openCreateStartBatchModal(); return false;"
+                                   class="start-action">
+                                    <span>✎</span>
+                                    Edit START
+                                </a>
+                            @endif
                             @if ($canConfigureKyc ?? false)
                                 <button type="button" class="start-action" onclick="openClientKycRequirementsModal()">Configure KYC</button>
                             @endif
@@ -3308,7 +3398,27 @@
                     </div>
 
 
-                    @include('deals.partials.start-paper')
+                    @if (($startSectionAvailable ?? false) && ($project ?? null))
+                        <div style="overflow-x: auto; padding: 4px 0;">
+                            @include('project.partials.tab-start', [
+                                'project' => $project,
+                                'start' => $start,
+                                'startChecklist' => $startChecklist,
+                                'startKycOrganization' => $startKycOrganization,
+                                'startKycSole' => $startKycSole,
+                                'startKycIndividual' => $startKycIndividual ?? collect(),
+                                'startKycJuridical' => $startKycJuridical,
+                                'startReqs' => $startReqs,
+                                'startApprovalSteps' => $startApprovalSteps,
+                                'startClearance' => $startClearance,
+                                'routing' => $routing,
+                                'startDrawerId' => 'deal-tab-start-drawer',
+                                'startRedirectUrl' => route('deals.show', $deal->id) . '#start',
+                            ])
+                        </div>
+                    @else
+                        @include('deals.partials.start-paper')
+                    @endif
 
                 </section>
 
@@ -3460,7 +3570,7 @@
             <div class="deal-tab-panel" id="tab-panel-engagment" style="display: none;">
 
                 {{-- STATE 1: START INCOMPLETE --}}
-                <div id="engagementStartRequiredCard" class="engagement-locked-card" style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 40px 24px; text-align: center; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); display: {{ !$isStartCompleted ? 'block' : 'none' }};">
+                <div id="engagementStartRequiredCard" class="engagement-locked-card" style="background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 40px 24px; text-align: center; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.02); display: {{ !$canOpenEngagement ? 'block' : 'none' }};">
                     <div style="width: 48px; height: 48px; background: #eff6ff; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 14px; color: #2563eb;">
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="9 11 12 14 22 4"></polyline>
@@ -3477,7 +3587,7 @@
                 </div>
 
                 {{-- STATE 2: START COMPLETED --}}
-                <div id="engagementWorkspacesContainer" style="display: {{ $isStartCompleted ? 'block' : 'none' }};">
+                <div id="engagementWorkspacesContainer" style="display: {{ $canOpenEngagement ? 'block' : 'none' }};">
                     
                     {{-- OPERATIONAL WORKSPACES CARD --}}
                    
@@ -3488,29 +3598,9 @@
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 6px;">
 
 
-                            @if($hasRegular)
-                                <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between;">
-                                    <div>
-                                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-                                            <div style="width: 34px; height: 34px; border-radius: 8px; background: #f0fdf4; color: #16a34a; display: flex; align-items: center; justify-content: center;">
-                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                                    <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"></path>
-                                                </svg>
-                                            </div>
-                                            <div>
-                                                <h3 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0;">Regular Retainer Workspace</h3>
-                                                <span style="font-size: 11px; color: #64748b;">Recurring / Retainer Execution</span>
-                                            </div>
-                                        </div>
-                                        <p style="font-size: 12.5px; color: #64748b; line-height: 1.45; margin: 0 0 16px 0;">
-                                            Manage recurring RSAT scopes, continuous tasks, regular work orders, time tracking, and periodic client reporting.
-                                        </p>
-                                    </div>
-                                    <a href="{{ route('deals.regular', $deal->id) }}" class="btn btn-success" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 8px; background: #16a34a; color: #fff;">
-                                        Open Regular Retainer Workspace →
-                                    </a>
-                                </div>
-                            @endif
+
+
+
                         </div>
                     </div>
 
@@ -3527,19 +3617,23 @@
                         {{-- 2-Column Clean Key-Value Grid --}}
                         <div class="detail-grid" style="row-gap: 18px; column-gap: 40px;">
 
+                            @php
+                                $resolvedEngServiceType = $deal->service_type ?: ($deal->service_area ?: $listValue($deal->services));
+                                $resolvedEngProductType = $deal->product_type ?: $listValue($deal->products);
+                            @endphp
                             {{-- 1. Service Type --}}
                             <div class="detail-item">
                                 <div class="detail-label">Service Type</div>
-                                <div class="detail-value {{ empty($deal->service_type) ? 'muted-value' : '' }}">
-                                    {{ filled($deal->service_type) ? $deal->service_type : 'Not specified' }}
+                                <div class="detail-value {{ empty($resolvedEngServiceType) ? 'muted-value' : '' }}">
+                                    {{ filled($resolvedEngServiceType) ? $resolvedEngServiceType : 'Not specified' }}
                                 </div>
                             </div>
 
                             {{-- 2. Product Type --}}
                             <div class="detail-item">
                                 <div class="detail-label">Product Type</div>
-                                <div class="detail-value {{ empty($deal->product_type) ? 'muted-value' : '' }}">
-                                    {{ filled($deal->product_type) ? $deal->product_type : 'Not specified' }}
+                                <div class="detail-value {{ empty($resolvedEngProductType) ? 'muted-value' : '' }}">
+                                    {{ filled($resolvedEngProductType) ? $resolvedEngProductType : 'Not specified' }}
                                 </div>
                             </div>
 
@@ -3955,7 +4049,7 @@
 
                     {{-- CARD 2: WORKSPACES (DEPENDS STRICTLY ON START COMPLETION) --}}
                     @php
-                        $showWorkspaces = $isStartCompleted && ($hasProject || $hasRegular);
+                        $showWorkspaces = $canOpenEngagement && ($hasProject || $hasRegular);
                     @endphp
                     <div class="quick-group quick-group-workspaces" id="quick-group-workspaces">
                         <div class="quick-group-title">
@@ -3963,6 +4057,8 @@
                         </div>
 
                         @if($showWorkspaces)
+
+
                             @if($hasRegular)
                                 <a href="{{ route('deals.regular', $deal->id) }}" class="quick-action qa-workspace-btn" data-tooltip="Open the workspace for managing the ongoing recurring engagement." style="{{ ($hasProject && $hasRegular) ? 'margin-bottom: 8px;' : 'margin-bottom: 0;' }}">
                                     <span class="quick-icon">
@@ -4677,7 +4773,7 @@
                     </div>
 
                     @php
-                        $showWorkspacesEngagement = $isStartCompleted && ($hasProject || $hasRegular);
+                        $showWorkspacesEngagement = $canOpenEngagement && ($hasProject || $hasRegular);
                     @endphp
                     <div class="quick-group quick-group-workspaces" id="quick-group-workspaces-engagement" style="{{ $showWorkspacesEngagement ? 'display: block;' : 'display: none;' }}">
                         <div class="quick-group-title">
@@ -4765,21 +4861,21 @@
                         // Business Deal:
                         // Primary name: Associated business or company name
                         $primaryDisplayName = $deal->companyRecord?->company_name
-                            ?: ($deal->company_name
+                            ?: ($deal->company?->company_name_name
                                 ?: ($deal->account?->company?->company_name
-                                    ?: ($deal->company
+                                    ?: ($deal->company?->company_name
                                         ?: ($deal->account?->account_name ?: 'Not provided'))));
 
                         // Associated contact person (secondary)
                         $contactModel = $deal->contact
                             ?: ($deal->primaryContact
-                                ?: ($deal->companyRecord?->primaryContact
-                                    ?: ($deal->companyRecord?->contacts?->first()
+                                ?: ($deal->company?->company_nameRecord?->primaryContact
+                                    ?: ($deal->company?->company_nameRecord?->contacts?->first()
                                         ?: ($deal->dealContacts->first() ?: null))));
 
                         $secondaryContactName = $contactModel
                             ? trim(($contactModel->first_name ?? '') . ' ' . ($contactModel->last_name ?? ''))
-                            : trim(implode(' ', array_filter([$deal->salutation, $deal->first_name, $deal->middle_initial, $deal->last_name, $deal->name_extension])) ?: ($deal->primary_contact_name ?: ''));
+                            : trim(implode(' ', array_filter([($deal->salutation && $deal->salutation !== '-') ? $deal->salutation : null, $deal->first_name, $deal->middle_initial, $deal->last_name, $deal->name_extension])) ?: ($deal->primary_contact_name ?: ''));
 
                         $secondaryPosition = $contactModel?->position
                             ?: ($deal->contact_position ?: null);
@@ -4796,14 +4892,14 @@
 
                         $relatedEmail = $contactModel?->email
                             ?: ($deal->email
-                                ?: ($deal->companyRecord?->email
+                                ?: ($deal->company?->company_nameRecord?->email
                                     ?: ($deal->dealContacts->first()?->email ?: null)));
 
                         $rawPhone = $contactModel?->phone
                             ?: ($deal->getResolvedContactNumber()
                                 ?: ($deal->mobile_number
                                     ?: ($deal->phone
-                                        ?: ($deal->companyRecord?->phone ?: null))));
+                                        ?: ($deal->company?->company_nameRecord?->phone ?: null))));
 
                         $words = array_values(array_filter(preg_split('/\s+/', trim((string)$primaryDisplayName))));
                         if (count($words) >= 2) {
@@ -4829,7 +4925,7 @@
 
                         if (blank($individualName)) {
                             $individualName = trim(implode(' ', array_filter([
-                                $deal->salutation,
+                                ($deal->salutation && $deal->salutation !== '-') ? $deal->salutation : null,
                                 $deal->first_name,
                                 $deal->middle_initial,
                                 $deal->last_name,
@@ -5423,6 +5519,8 @@
 @endif
 
 <style>
+    main.overflow-y-auto { scrollbar-width: none; -ms-overflow-style: none; }
+    main.overflow-y-auto::-webkit-scrollbar { display: none; }
     .line-item-picker { position: relative; width: 100%; }
     .line-item-picker-options { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20; max-height: min(320px, 45vh); overflow-y: auto; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 4px 12px #0f172a14; }
     .line-item-picker-option { display: block; width: 100%; border: 0; border-radius: 0; padding: 9px 12px; background: #fff; color: #334155; font: inherit; font-size: 13px; text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere; }
@@ -5684,7 +5782,7 @@
             <div class="crp-left-group">
                 <div class="crp-company-name">John Kelly &amp; Company</div>
                 <h3 class="crp-title">Proposal</h3>
-                <div class="crp-client-name">Prepared for: {{ $contactName ?: ($deal->primary_contact_name ?: ($deal->company ?: 'Client Representative')) }}</div>
+                <div class="crp-client-name">Prepared for: {{ $contactName ?: ($deal->primary_contact_name ?: ($deal->company?->company_name ?: 'Client Representative')) }}</div>
             </div>
 
             {{-- CENTER: PAGE NAVIGATION --}}
@@ -6238,7 +6336,7 @@
                         </div>
                         <div class="sm-col">
                             <div class="sm-label">DEAL / PROJECT REFERENCE</div>
-                            <div class="sm-value" id="startInfoDealRef">{{ $deal->deal_code ?: ('CONDEAL-' . date('Y') . '-' . str_pad($deal->id, 3, '0', STR_PAD_LEFT)) }} ({{ $deal->company ?: ($deal->company_name ?: ($deal->deal_title ?: 'BANH MI KITCHEN SERVICES INC.')) }})</div>
+                            <div class="sm-value" id="startInfoDealRef">{{ $deal->deal_code ?: ('CONDEAL-' . date('Y') . '-' . str_pad($deal->id, 3, '0', STR_PAD_LEFT)) }} ({{ $deal->company ?: ($deal->company?->company_name_name ?: ($deal->deal_title ?: 'BANH MI KITCHEN SERVICES INC.')) }})</div>
                         </div>
                     </div>
 
@@ -7616,6 +7714,7 @@
             return `${seconds}s`;
         }
 
+
         let stageTimerInterval = null;
 
         function initLiveStageTimer() {
@@ -8027,14 +8126,66 @@
         }
     }
 
+    if ($dealLineItems === []) {
+        $legacyServicesRaw = is_string($deal->services) ? (json_decode($deal->services, true) ?: array_filter(array_map('trim', explode(',', $deal->services)))) : (is_array($deal->services) ? $deal->services : []);
+        $legacyProductsRaw = is_string($deal->products) ? (json_decode($deal->products, true) ?: array_filter(array_map('trim', explode(',', $deal->products)))) : (is_array($deal->products) ? $deal->products : []);
+        $legacyServicesList = array_values(array_filter(array_map(fn ($v) => is_string($v) ? trim($v) : '', (array) $legacyServicesRaw)));
+        $legacyProductsList = array_values(array_filter(array_map(fn ($v) => is_string($v) ? trim($v) : '', (array) $legacyProductsRaw)));
+        $fallbackSvcPrice = (float) ($deal->total_service_fee ?: ($deal->estimated_professional_fee ?: ($deal->total_estimated_engagement_value ?: ($deal->amount ?: 0))));
+        $fallbackProdPrice = (float) ($deal->total_product_fee ?: 0);
+
+        if ($legacyServicesList === [] && $legacyProductsList === [] && ($fallbackSvcPrice > 0 || $fallbackProdPrice > 0 || filled($deal->service_area) || filled($deal->scope_of_work))) {
+            $legacyServicesList = [filled($deal->service_area) ? $deal->service_area : (filled($deal->scope_of_work) ? $deal->scope_of_work : ($deal->engagement_type ?: 'Consulting Service'))];
+        }
+
+        foreach ($legacyServicesList as $sIdx => $sName) {
+            $dealLineItems[] = [
+                'id' => 'legacy-service-' . ($sIdx + 1),
+                'service_id' => null,
+                'associated_service_id' => null,
+                'product_id' => null,
+                'type' => 'SERVICE',
+                'name' => $sName,
+                'description' => $dealDefaultScopeOfWork ?: '',
+                'qty' => 1,
+                'unit' => 'lot',
+                'unitPrice' => $sIdx === 0 ? $fallbackSvcPrice : 0,
+                'discount' => 0,
+                'tax' => 0,
+                'billing' => $deal->resolved_payment_terms ?: 'Full Payment Before Service',
+                'route' => $dealCalculatedRoute,
+                'custom' => false,
+            ];
+        }
+        foreach ($legacyProductsList as $pIdx => $pName) {
+            $dealLineItems[] = [
+                'id' => 'legacy-product-' . ($pIdx + 1),
+                'service_id' => null,
+                'associated_service_id' => null,
+                'product_id' => null,
+                'type' => 'PRODUCT',
+                'name' => $pName,
+                'description' => $dealDefaultScopeOfWork ?: '',
+                'qty' => 1,
+                'unit' => 'lot',
+                'unitPrice' => $pIdx === 0 ? $fallbackProdPrice : 0,
+                'discount' => 0,
+                'tax' => 0,
+                'billing' => $deal->resolved_payment_terms ?: 'Full Payment Before Service',
+                'route' => $dealCalculatedRoute,
+                'custom' => false,
+            ];
+        }
+    }
+
     $wfDefaults = [
         'InquirySource' => $deal->inquiry_source ?: 'Direct Client Inquiry',
         'InquiryDate' => $deal->inquiry_date ? $deal->inquiry_date->format('Y-m-d') : date('Y-m-d'),
-        'FirstName' => $deal->first_name ?: ($deal->primary_contact_name ?: ($deal->company_name ?: '')),
+        'FirstName' => $deal->first_name ?: ($deal->primary_contact_name ?: ($deal->company?->company_name_name ?: '')),
         'LastName' => $deal->last_name ?: '',
         'Email' => $deal->email ?: ($primaryContact?->email ?: ($deal->contact?->email ?: '')),
         'Mobile' => $deal->mobile_number ?: ($primaryContact?->mobile_number ?: ($deal->contact?->phone ?: '')),
-        'DealTitle' => $deal->deal_title ?: ($deal->company_name ? $deal->company_name . ' Deal' : 'General Deal'),
+        'DealTitle' => $deal->deal_title ?: ($deal->company?->company_name_name ? $deal->company_name . ' Deal' : 'General Deal'),
         'InquiryDetails' => $deal->inquiry_details ?: ($deal->scope_of_work ?: 'Client inquiry initiated.'),
 
         'QualResult' => $deal->getResolvedQualificationResult(),
@@ -8146,7 +8297,7 @@
         'dealId' => $deal->id,
         'dealCode' => $deal->deal_code ?: '',
         'dealNumber' => $deal->deal_number ?: ('D-' . $deal->id),
-        'clientName' => $contactName ?: ($deal->primary_contact_name ?: ($deal->company_name ?: '')),
+        'clientName' => $contactName ?: ($deal->primary_contact_name ?: ($deal->company?->company_name_name ?: '')),
         'clientEmail' => $deal->email ?: ($primaryContact?->email ?: ($deal->contact?->email ?: '')),
         'currentStage' => $currentStage ?? 'Inquiry',
         'activeVersionCode' => 'V' . ($displayProposal->proposal_version ?: 1),
@@ -8190,7 +8341,7 @@
                 ],
             ];
         })->values(),
-        'dealAmount' => (float) ($deal->total_estimated_engagement_value ?: ($deal->amount ?: 0)),
+        'dealAmount' => (float) ($deal->total_estimated_engagement_value ?: ($deal->amount ?: ((float)($deal->estimated_professional_fee ?? 0) + (float)($deal->estimated_government_fees ?? 0) + (float)($deal->estimated_service_support_fee ?? 0) + (float)($deal->total_service_fee ?? 0) + (float)($deal->total_product_fee ?? 0)))),
         'dealCalculatedRoute' => $dealCalculatedRoute,
         'dealDefaultPaymentTerms' => $dealDefaultPaymentTerms,
         'dealDefaultScopeOfWork' => $dealDefaultScopeOfWork,
@@ -8203,7 +8354,7 @@
         'dealProposalItems' => $dealProposalItems ?? [],
         'proposalItems' => $proposalItems ?? [],
         'startBatches' => $startBatchesJson ?? [],
-        'isStartCompleted' => (bool) $isStartCompleted,
+        'isStartCompleted' => (bool) $canOpenEngagement,
         'startStatus' => $startStatus,
         'proposalStatus' => $proposalStatus,
         'commercialStatus' => $commercialStatus,

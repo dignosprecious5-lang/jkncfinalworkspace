@@ -32,7 +32,15 @@ class ProjectProvisioner
             ];
         }
 
-        return $this->defaultStartKycRequirements($project->deal, $project->contact, $project->company);
+        $company = $project->company;
+        if (! $company && filled($project->deal?->company_name)) {
+            $company = Company::query()
+                ->with(['primaryContact', 'latestBif'])
+                ->where('company_name', $project->deal->company_name)
+                ->first();
+        }
+
+        return $this->defaultStartKycRequirements($project->deal, $project->contact ?: $company?->primaryContact, $company);
     }
 
     public function resolveDealStartKyc(Deal $deal): array
@@ -46,6 +54,15 @@ class ProjectProvisioner
 
         $contact = $deal->contact ?: ($deal->primaryContact ?: $deal->companyRecord?->primaryContact);
         $company = $deal->companyRecord;
+        if (! $company && filled($deal->company_name)) {
+            $company = Company::query()
+                ->with(['primaryContact', 'latestBif'])
+                ->where('company_name', $deal->company_name)
+                ->first();
+            if (! $contact && $company?->primaryContact) {
+                $contact = $company->primaryContact;
+            }
+        }
 
         return $this->defaultStartKycRequirements($deal, $contact, $company);
     }
@@ -365,43 +382,43 @@ class ProjectProvisioner
         $showForeignRows = $kycContext['show_foreign_rows'];
 
         $sole = [
-            ['label' => 'Client Contact Form', 'status' => $deal->contact_id ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Client Information Form', 'status' => $contactApproved ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => '2 Valid Government IDs', 'status' => $contactDocuments['two_valid_ids'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'TIN ID', 'status' => $contactDocuments['tin_proof'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'DTI Certificate of Registration (if Sole Prop)', 'status' => $bifApproved && $bifDocuments['sole_dti_certificate_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'BIR Certificate of Registration (COR)', 'status' => $bifApproved && $bifDocuments['sole_bir_cor_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Business Permit / Mayor\'s Permit', 'status' => $bifApproved && $bifDocuments['sole_business_permit_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Proof of Billing (Residential)', 'status' => $bifApproved && $bifDocuments['sole_proof_of_billing_residential_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Proof of Billing (Business Address if different)', 'status' => $bifApproved && $bifDocuments['sole_proof_of_billing_business_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Special Power of Attorney (if representative)', 'status' => $bifApproved && $bifDocuments['sole_spa_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Representative\'s 2 Valid IDs (if applicable)', 'status' => $bifApproved && $bifDocuments['sole_representative_ids_document'] ? 'provided' : 'pending', 'auto_checked' => true],
+            ['label' => 'Client Contact Form', 'status' => $deal->contact_id ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Client Information Form', 'status' => $contactApproved ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => '2 Valid Government IDs', 'status' => $contactDocuments['two_valid_ids'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'TIN ID', 'status' => $contactDocuments['tin_proof'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'DTI Certificate of Registration (if Sole Prop)', 'status' => $bifApproved && $bifDocuments['sole_dti_certificate_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'BIR Certificate of Registration (COR)', 'status' => $bifApproved && $bifDocuments['sole_bir_cor_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Business Permit / Mayor\'s Permit', 'status' => $bifApproved && $bifDocuments['sole_business_permit_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Proof of Billing (Residential)', 'status' => $bifApproved && $bifDocuments['sole_proof_of_billing_residential_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Proof of Billing (Business Address if different)', 'status' => $bifApproved && $bifDocuments['sole_proof_of_billing_business_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Special Power of Attorney (if representative)', 'status' => $bifApproved && $bifDocuments['sole_spa_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Representative\'s 2 Valid IDs (if applicable)', 'status' => $bifApproved && $bifDocuments['sole_representative_ids_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
         ];
         if ($showForeignRows) {
-            $sole[] = ['label' => 'If Foreigner: Passport (Bio Page)', 'status' => $contactDocuments['passport_proof'] ? 'provided' : 'pending', 'auto_checked' => true];
-            $sole[] = ['label' => 'If Foreigner: Valid Visa / ACR I-Card', 'status' => $contactDocuments['visa_or_acr'] ? 'provided' : 'pending', 'auto_checked' => true];
+            $sole[] = ['label' => 'If Foreigner: Passport (Bio Page)', 'status' => $contactDocuments['passport_proof'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true];
+            $sole[] = ['label' => 'If Foreigner: Valid Visa / ACR I-Card', 'status' => $contactDocuments['visa_or_acr'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true];
         }
 
         $juridical = [
-            ['label' => 'Client Contact Form', 'status' => $deal->contact_id ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Business Information Form', 'status' => $bifApproved ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => '2 Valid Government IDs (Authorized Signatory)', 'status' => $contactDocuments['two_valid_ids'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'TIN ID (Authorized Signatory)', 'status' => $contactDocuments['tin_proof'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'SEC / CDA Certificate of Registration', 'status' => $bifApproved && $bifDocuments['juridical_sec_cda_certificate_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'BIR Certificate of Registration (COR)', 'status' => $bifApproved && $bifDocuments['juridical_bir_cor_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Business Permit / Mayor\'s Permit', 'status' => $bifApproved && $bifDocuments['juridical_business_permit_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Articles of Incorporation / Partnership', 'status' => $bifApproved && $bifDocuments['juridical_articles_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'By-Laws', 'status' => $bifApproved && $bifDocuments['juridical_bylaws_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Latest General Information Sheet (GIS)', 'status' => $bifApproved && $bifDocuments['juridical_gis_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Appointment of Officers (for OPC, if applicable)', 'status' => $bifApproved && $bifDocuments['juridical_appointment_of_officers_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Secretary Certificate OR Board Resolution', 'status' => $bifApproved && $bifDocuments['juridical_secretary_certificate_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Ultimate Beneficial Owner (UBO) Declaration', 'status' => $bifApproved && $bifDocuments['juridical_ubo_declaration_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Proof of Billing (Company Address)', 'status' => $bifApproved && $bifDocuments['juridical_company_billing_document'] ? 'provided' : 'pending', 'auto_checked' => true],
-            ['label' => 'Proof of Billing (Authorized Representative, if applicable)', 'status' => $bifApproved && $bifDocuments['juridical_representative_billing_document'] ? 'provided' : 'pending', 'auto_checked' => true],
+            ['label' => 'Client Contact Form', 'status' => $deal->contact_id ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Business Information Form', 'status' => $bifApproved ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => '2 Valid Government IDs (Authorized Signatory)', 'status' => $contactDocuments['two_valid_ids'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'TIN ID (Authorized Signatory)', 'status' => $contactDocuments['tin_proof'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'SEC / CDA Certificate of Registration', 'status' => $bifApproved && $bifDocuments['juridical_sec_cda_certificate_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'BIR Certificate of Registration (COR)', 'status' => $bifApproved && $bifDocuments['juridical_bir_cor_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Business Permit / Mayor\'s Permit', 'status' => $bifApproved && $bifDocuments['juridical_business_permit_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Articles of Incorporation / Partnership', 'status' => $bifApproved && $bifDocuments['juridical_articles_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'By-Laws', 'status' => $bifApproved && $bifDocuments['juridical_bylaws_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Latest General Information Sheet (GIS)', 'status' => $bifApproved && $bifDocuments['juridical_gis_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Appointment of Officers (for OPC, if applicable)', 'status' => $bifApproved && $bifDocuments['juridical_appointment_of_officers_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Secretary Certificate OR Board Resolution', 'status' => $bifApproved && $bifDocuments['juridical_secretary_certificate_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Ultimate Beneficial Owner (UBO) Declaration', 'status' => $bifApproved && $bifDocuments['juridical_ubo_declaration_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Proof of Billing (Company Address)', 'status' => $bifApproved && $bifDocuments['juridical_company_billing_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
+            ['label' => 'Proof of Billing (Authorized Representative, if applicable)', 'status' => $bifApproved && $bifDocuments['juridical_representative_billing_document'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true],
         ];
         if ($showForeignRows) {
-            $juridical[] = ['label' => 'If Foreign Signatory/Director: Passport (Bio Page)', 'status' => $contactDocuments['passport_proof'] ? 'provided' : 'pending', 'auto_checked' => true];
-            $juridical[] = ['label' => 'If Foreign Signatory/Director: Valid Visa / ACR I-Card', 'status' => $contactDocuments['visa_or_acr'] ? 'provided' : 'pending', 'auto_checked' => true];
+            $juridical[] = ['label' => 'If Foreign Signatory/Director: Passport (Bio Page)', 'status' => $contactDocuments['passport_proof'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true];
+            $juridical[] = ['label' => 'If Foreign Signatory/Director: Valid Visa / ACR I-Card', 'status' => $contactDocuments['visa_or_acr'] ? 'provided' : 'pending', 'required' => true, 'auto_checked' => true];
         }
 
         return [

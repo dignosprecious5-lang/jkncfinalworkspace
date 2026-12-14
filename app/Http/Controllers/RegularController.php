@@ -483,8 +483,8 @@ class RegularController extends Controller
 
         $startCompleted = false;
         if ($regular->deal_id && $regular->deal) {
-            $startCompleted = method_exists($regular->deal, 'isStartCompleted')
-                ? $regular->deal->isStartCompleted()
+            $startCompleted = method_exists($regular->deal, 'canOpenEngagementWorkspace')
+                ? $regular->deal->canOpenEngagementWorkspace()
                 : (! $regular->isShell() && $regular->starts()->whereIn('status', ['approved', 'completed', 'active'])->exists());
         }
 

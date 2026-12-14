@@ -729,8 +729,8 @@
                     <div style="margin-top: 18px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
                             <div style="display:flex; align-items:center; gap:10px;">
-                                <label class="label" style="margin:0;" data-tooltip="Select the existing account associated with this deal.">
-                                    Account <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
+                                <label class="label" style="margin:0;" data-tooltip="Select the existing company associated with this inquiry.">
+                                    Company <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
                                 </label>
                                 <span style="font-size:10px; font-weight:600; letter-spacing:.04em; color:#475569; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:4px 8px;">
                                     BUSINESS ACCOUNT
@@ -743,45 +743,32 @@
                                 style="height:30px; padding:0 10px; border:1px solid #d1d9e3; background:#fff; color:#334155; font-size:11px; cursor:pointer;"
                                 @click.prevent="goToCreateAccount('Business')"
                             >
-                                + Create Account
+                                + Create Company
                             </button>
                         </div>
 
                         <select
-                            name="account_id"
-                            x-model="accountId"
-                            @change="loadAccount()"
+                            name="company_id"
+                            x-model="companyId"
+                            @change="loadCompanySelection()"
                             x-bind:disabled="customerType !== 'Business'"
                             x-bind:required="customerType === 'Business'"
-                            data-tooltip="Select the existing account associated with this deal."
+                            data-tooltip="Select the existing company associated with this inquiry."
                         >
-                            <option value="">Select Account</option>
+                            <option value="">Select Company</option>
 
-                            @foreach($accounts ?? collect() as $account)
-                                @php
-                                    $type = strtolower((string) ($account->account_type ?? ''));
-                                    $code = (string) ($account->account_code ?? '');
-                                    $isBusiness = ($type === 'business' || str_contains($type, 'business') || str_contains($type, 'company') || str_starts_with($code, 'ACC-BUS') || str_starts_with($code, 'BUS-') || !empty($account->company_id)) && $type !== 'individual' && !str_starts_with($code, 'ACC-IND');
-                                @endphp
-                                @if($isBusiness)
-                                    <option value="{{ $account->id }}">
-                                        {{ $account->account_code }} — {{ $account->account_name }}
-                                    </option>
-                                @endif
+                            @foreach($companies ?? collect() as $company)
+                                <option value="{{ $company->id }}">
+                                    {{ $company->code ? $company->code . ' — ' : '' }}{{ $company->company_name }}
+                                </option>
                             @endforeach
                         </select>
                     </div>
 
-                    <input type="hidden" name="company_id" x-model="companyId">
+                    <input type="hidden" name="account_id" x-model="accountId" x-bind:disabled="customerType !== 'Business'">
 
-                    <!-- ACCOUNT SELECTION HINT (Shown when no account selected) -->
-                    <div style="margin-top:14px; font-size:12px; color:#64748b; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 12px; display:flex; align-items:center; gap:8px;" x-show="!accountId" x-cloak>
-                        <i class="fas fa-info-circle" style="color:#3b82f6;"></i>
-                        <span>Select or create a Business Account first to choose or add a contact.</span>
-                    </div>
-
-                    <!-- PRIMARY CONTACT (Shown after account selected) -->
-                    <div style="margin-top:18px;" x-show="accountId" x-cloak>
+                    <!-- PRIMARY CONTACT -->
+                    <div style="margin-top:18px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;">
                             <label class="label" style="margin:0;" data-tooltip="Select the main contact responsible for this business account.">
                                 Primary Contact <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
@@ -801,7 +788,7 @@
                             name="contact_id"
                             x-model="contactId"
                             @change="loadContact()"
-                            x-bind:disabled="customerType !== 'Business' || !accountId"
+                            x-bind:disabled="customerType !== 'Business'"
                             x-bind:required="customerType === 'Business'"
                             data-tooltip="Select the main contact responsible for this business account."
                         >
@@ -810,21 +797,11 @@
                             <template x-for="contact in filteredContacts()" :key="contact.id">
                                 <option
                                     :value="contact.id"
-                                    x-text="contact.contact_code + ' — ' + contact.first_name + ' ' + contact.last_name + (contact.position ? ' (' + contact.position + ')' : '')"
+                                    :selected="String(contact.id) === String(contactId)"
+                                    x-text="(contact.contact_code ? contact.contact_code + ' — ' : '') + [contact.first_name, contact.last_name].filter(Boolean).join(' ') + (contact.position ? ' (' + contact.position + ')' : '')"
                                 ></option>
                             </template>
                         </select>
-
-                        <div x-show="accountId && filteredContacts().length === 0" x-cloak style="margin-top:8px; font-size:11px; color:#b91c1c; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:6px 10px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                            <span>No contacts found for this company yet. Click <strong>+ Add Contact</strong> to create one.</span>
-                            <button
-                                type="button"
-                                style="background:#dc2626; color:#fff; border:none; border-radius:4px; padding:3px 8px; font-size:11px; cursor:pointer; font-weight:500;"
-                                @click.prevent="goToContactsPage()"
-                            >
-                                + Add Contact Now
-                            </button>
-                        </div>
                     </div>
 
                     <!-- COMPANY INFORMATION -->
@@ -883,11 +860,11 @@
                     <div style="margin-top: 18px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
                             <div style="display:flex; align-items:center; gap:10px;">
-                                <label class="label" style="margin:0;" data-tooltip="Select the existing account associated with this deal.">
-                                    Account <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
+                                <label class="label" style="margin:0;" data-tooltip="Select the individual contact associated with this inquiry.">
+                                    Individual Contact <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
                                 </label>
                                 <span style="font-size:10px; font-weight:600; letter-spacing:.04em; color:#475569; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:4px 8px;">
-                                    INDIVIDUAL ACCOUNT
+                                    INDIVIDUAL CONTACT
                                 </span>
                             </div>
 
@@ -897,41 +874,36 @@
                                 style="height:30px; padding:0 10px; border:1px solid #d1d9e3; background:#fff; color:#334155; font-size:11px; cursor:pointer;"
                                 @click.prevent="goToCreateAccount('Individual')"
                             >
-                                + Create Account
+                                + Add Contact
                             </button>
                         </div>
 
                         <select
-                            name="account_id"
-                            x-model="accountId"
-                            @change="loadIndividualAccount()"
+                            name="contact_id"
+                            x-model="contactId"
+                            @change="loadIndividualContactSelection()"
                             x-bind:disabled="customerType !== 'Individual'"
                             x-bind:required="customerType === 'Individual'"
-                            data-tooltip="Select the existing account associated with this deal."
+                            data-tooltip="Select the individual contact associated with this inquiry."
                         >
-                            <option value="">Select Account</option>
+                            <option value="">Select Contact</option>
 
-                            @foreach($accounts ?? collect() as $account)
-                                @php
-                                    $type = strtolower((string) ($account->account_type ?? ''));
-                                    $code = (string) ($account->account_code ?? '');
-                                    $isIndividual = ($type === 'individual' || str_contains($type, 'individual') || str_starts_with($code, 'ACC-IND') || str_starts_with($code, 'IND-')) && $type !== 'business' && !str_starts_with($code, 'ACC-BUS');
-                                @endphp
-                                @if($isIndividual)
-                                    <option value="{{ $account->id }}">
-                                        {{ $account->account_code }} — {{ $account->account_name }}
-                                    </option>
-                                @endif
-                            @endforeach
+                            <template x-for="contact in filteredContacts()" :key="contact.id">
+                                <option
+                                    :value="contact.id"
+                                    :selected="String(contact.id) === String(contactId)"
+                                    x-text="(contact.contact_code ? contact.contact_code + ' — ' : '') + [contact.first_name, contact.last_name].filter(Boolean).join(' ')"
+                                ></option>
+                            </template>
                         </select>
                     </div>
 
-                    <input type="hidden" name="contact_id" x-model="contactId">
+                    <input type="hidden" name="account_id" x-model="accountId" x-bind:disabled="customerType !== 'Individual'">
 
                     <!-- INDIVIDUAL CONTACT INFORMATION -->
                     <div
                         style="margin-top:18px; border:1px solid #e2e8f0; border-radius:11px; padding:14px; background:#fafbfc;"
-                        x-show="accountId"
+                        x-show="contactId"
                         x-cloak
                     >
                         <div style="font-size:12px; font-weight:600; color:#334155; margin-bottom:12px;" data-tooltip="Shows the selected contact's current information from the client record.">
@@ -1337,6 +1309,36 @@
                 this.contactId = targetContactId ? String(targetContactId) : '';
             },
 
+            loadCompanySelection() {
+                const company = this.findCompany();
+                if (!company) {
+                    this.accountId = '';
+                    this.contactId = '';
+                    return;
+                }
+
+                const matchingAccount = this.accounts.find(a => String(a.company_id) === String(company.id));
+                this.accountId = matchingAccount ? String(matchingAccount.id) : '';
+
+                let targetContactId = company.primary_contact_id || '';
+                if (!targetContactId) {
+                    const compName = (company.company_name || '').toLowerCase().trim();
+                    const match = this.contacts.find(c =>
+                        String(c.company_id) === String(company.id) ||
+                        (c.companies && Array.isArray(c.companies) && c.companies.some(comp => String(comp.id) === String(company.id))) ||
+                        (compName && c.company_name && c.company_name.toLowerCase().trim() === compName)
+                    );
+                    if (match) targetContactId = match.id;
+                }
+                this.contactId = targetContactId ? String(targetContactId) : '';
+            },
+
+            loadIndividualContactSelection() {
+                this.companyId = '';
+                const matchingAccount = this.accounts.find(a => String(a.individual_contact_id) === String(this.contactId));
+                this.accountId = matchingAccount ? String(matchingAccount.id) : '';
+            },
+
             loadContact() {
                 // contact loaded
             },
@@ -1344,23 +1346,31 @@
             filteredContacts() {
                 if (this.customerType === 'Business') {
                     if (this.companyId) {
-                        return this.contacts.filter(c => {
+                        const comp = this.findCompany();
+                        const linked = this.contacts.filter(c => {
+                            if (String(c.id) === String(this.contactId)) return true;
                             if (String(c.company_id) === String(this.companyId)) return true;
-                            if (c.companies && Array.isArray(c.companies) && c.companies.some(comp => String(comp.id) === String(this.companyId))) return true;
-                            const comp = this.findCompany();
+                            if (c.companies && Array.isArray(c.companies) && c.companies.some(cc => String(cc.id) === String(this.companyId))) return true;
                             if (comp && c.company_name && c.company_name.toLowerCase().trim() === comp.company_name.toLowerCase().trim()) return true;
-                            const account = this.findAccount();
-                            if (account && account.company && String(c.id) === String(account.company.primary_contact_id)) return true;
+                            if (comp && comp.primary_contact_id && String(c.id) === String(comp.primary_contact_id)) return true;
                             return false;
                         });
+                        if (linked.length > 0) {
+                            return linked;
+                        }
                     }
-                    return [];
+                    return this.contacts.filter(c =>
+                        String(c.customer_type || '').toLowerCase() === 'business' ||
+                        Boolean(c.company_name) ||
+                        (c.companies && c.companies.length > 0) ||
+                        String(c.id) === String(this.contactId)
+                    );
                 } else {
-                    if (this.contactId) {
-                        const matching = this.contacts.filter(c => String(c.id) === String(this.contactId));
-                        if (matching.length > 0) return matching;
-                    }
-                    return this.contacts;
+                    const individuals = this.contacts.filter(c =>
+                        String(c.customer_type || '').toLowerCase() !== 'business' ||
+                        String(c.id) === String(this.contactId)
+                    );
+                    return individuals.length > 0 ? individuals : this.contacts;
                 }
             },
 
@@ -1511,9 +1521,15 @@
                     return false;
                 }
 
-                if (!this.accountId) {
+                if (this.customerType === 'Business' && !this.companyId && !this.accountId) {
                     e.preventDefault();
-                    alert('Please select or create an Account before submitting the inquiry.');
+                    alert('Please select a Company before submitting the inquiry.');
+                    return false;
+                }
+
+                if (this.customerType === 'Individual' && !this.contactId && !this.accountId) {
+                    e.preventDefault();
+                    alert('Please select an Individual Contact before submitting the inquiry.');
                     return false;
                 }
 

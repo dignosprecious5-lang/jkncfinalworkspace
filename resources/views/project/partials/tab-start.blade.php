@@ -7,7 +7,7 @@
         || ($startKycOrganization === 'unknown' && $startKycSole->isNotEmpty() && $startKycJuridical->isEmpty());
     $isIndividualKyc = $startKycOrganization === 'individual';
     $activeKycItems = ($isSoleKyc ? $startKycSole : ($isIndividualKyc ? $startKycIndividual : $startKycJuridical))
-        ->filter(fn ($item) => is_array($item) && (bool) ($item['required'] ?? false))
+        ->filter(fn ($item) => is_array($item) && (bool) ($item['required'] ?? ($item['auto_checked'] ?? false)))
         ->values();
     $activeKycTitle = $isSoleKyc || $isIndividualKyc
         ? 'SOLE / NATURAL PERSON/INDIVIDUAL'
@@ -57,12 +57,25 @@
                                 </div>
 
                                 <div class="mt-3 grid grid-cols-1 gap-4 md:grid-cols-[1fr_1fr_0.9fr]">
+@php
+    $dealSvcItems = collect(is_array($project?->deal?->services_products) ? $project->deal->services_products : []);
+    $fallbackStartProducts = $dealSvcItems->filter(fn ($it) => strtoupper((string) ($it['type'] ?? '')) === 'PRODUCT')->pluck('name')->filter()->implode(', ');
+    $fallbackStartServices = $dealSvcItems->filter(fn ($it) => strtoupper((string) ($it['type'] ?? 'SERVICE')) !== 'PRODUCT')->pluck('name')->filter()->implode(', ');
+    if ($fallbackStartProducts === '' && filled($project?->deal?->products)) {
+        $pDec = is_string($project->deal->products) ? (json_decode($project->deal->products, true) ?: [$project->deal->products]) : (array) $project->deal->products;
+        $fallbackStartProducts = collect($pDec)->filter()->implode(', ');
+    }
+    if ($fallbackStartServices === '' && filled($project?->deal?->services)) {
+        $sDec = is_string($project->deal->services) ? (json_decode($project->deal->services, true) ?: [$project->deal->services]) : (array) $project->deal->services;
+        $fallbackStartServices = collect($sDec)->filter()->implode(', ');
+    }
+@endphp
                                     <div class="space-y-1">
                                         @foreach ([
                                             'CLIENT NAME:' => $project->client_name ?: '',
                                             'BUSINESS NAME:' => $project->business_name ?: '',
                                             'CONDEAL REF NO.' => $project->deal?->deal_code ?: '',
-                                            'Service Area' => $project->service_area ?: '',
+                                            'Service Area' => $project->service_area ?: ($project->deal?->service_area ?: ''),
                                         ] as $label => $value)
                                             <div class="grid grid-cols-[95px_1fr] items-end gap-2">
                                                 <div class="text-[9px] uppercase">{{ $label }}</div>
@@ -72,9 +85,9 @@
                                     </div>
                                     <div class="space-y-1">
                                         @foreach ([
-                                            'PRODUCT:' => $project->products ?: '',
-                                            'SERVICES :' => $project->services ?: '',
-                                            'ENGAGEMENT TYPE:' => $project->engagement_type ?: '',
+                                            'PRODUCT:' => $project->products ?: $fallbackStartProducts,
+                                            'SERVICES :' => $project->services ?: $fallbackStartServices,
+                                            'ENGAGEMENT TYPE:' => $project->engagement_type ?: ($project->deal?->engagement_type ?: ''),
                                         ] as $label => $value)
                                             <div class="grid grid-cols-[95px_1fr] items-end gap-2">
                                                 <div class="text-[9px] uppercase">{{ $label }}</div>

@@ -35,10 +35,13 @@ class DealStartController extends Controller
      */
     public function getStartStatus($dealId): JsonResponse
     {
-        $deal = Deal::findOrFail($dealId);
+        $deal = Deal::with('projects')->findOrFail($dealId);
+        $canOpenEngagement = $deal->canOpenEngagementWorkspace();
+
         return response()->json([
             'success' => true,
-            'is_start_completed' => $deal->isStartCompleted(),
+            'is_start_completed' => $canOpenEngagement,
+            'can_open_engagement' => $canOpenEngagement,
             'has_project' => $deal->hasProjectEngagement(),
             'has_regular' => $deal->hasRegularEngagement(),
             'is_hybrid' => $deal->isHybridEngagement(),

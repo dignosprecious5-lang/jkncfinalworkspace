@@ -332,31 +332,51 @@ static::creating(function (Deal $deal): void {
                 $deal->pipeline_stage = $deal->stage;
             }
 
-            // Map alias attributes to physical SQLite columns
+            // Map alias attributes to physical columns
             $columnMap = [
                 'client_requirements' => 'requirements_status',
+                'est_professional_fee' => 'estimated_professional_fee',
                 'est_government_fee' => 'estimated_government_fees',
                 'est_service_support_fee' => 'estimated_service_support_fee',
                 'estimated_duration_days' => 'estimated_duration',
                 'professional_support_required' => 'support_required',
                 'service_department' => 'service_department_unit',
                 'approval_name' => 'approved_by_name',
+                'approval_date' => 'approved_at',
+                'company' => 'company_name',
+                'mobile_number' => 'mobile',
+                'middle_initial' => 'middle_name',
+                'service_areas' => 'service_area',
+                'discount' => 'deal_discount',
+                'referred_by' => 'referred_closed_by',
+                'sales_marketing' => 'internal_sales_marketing',
+                'lead_associate' => 'lead_associate_assigned',
+                'finance' => 'internal_finance',
+                'president' => 'internal_president',
+                'deal_title' => 'deal_name',
             ];
 
             foreach ($columnMap as $alias => $real) {
                 if (array_key_exists($alias, $deal->attributes)) {
-                    if (!array_key_exists($real, $deal->attributes) || empty($deal->attributes[$real])) {
-                        $deal->attributes[$real] = $deal->attributes[$alias];
+                    $aliasVal = $deal->attributes[$alias];
+                    if ($real === 'service_area' && is_array($aliasVal)) {
+                        $aliasVal = implode(', ', array_filter(array_map('strval', $aliasVal)));
+                    }
+                    if (!array_key_exists($real, $deal->attributes) || $deal->attributes[$real] === null || $deal->attributes[$real] === '') {
+                        $deal->attributes[$real] = $aliasVal;
                     }
                     unset($deal->attributes[$alias]);
                 }
             }
 
-            // Clean up attributes that have no column in the deals table
-            $ignoreAttrs = ['services_pricing_guide', 'products_pricing_guide'];
-            foreach ($ignoreAttrs as $attr) {
-                if (array_key_exists($attr, $deal->attributes)) {
-                    unset($deal->attributes[$attr]);
+            // Strip any remaining virtual attributes that do not exist as physical columns
+            static $physicalDealColumns = null;
+            $physicalDealColumns ??= Schema::getColumnListing($deal->getTable());
+            if ($physicalDealColumns !== []) {
+                foreach (array_keys($deal->attributes) as $attr) {
+                    if (! in_array($attr, $physicalDealColumns, true)) {
+                        unset($deal->attributes[$attr]);
+                    }
                 }
             }
         });
@@ -757,6 +777,20 @@ static::creating(function (Deal $deal): void {
         }
 
         return true;
+    }
+
+    public function canOpenEngagementWorkspace(): bool
+    {
+        if ($this->isStartCompleted()) {
+            return true;
+        }
+
+        $stage = strtolower(trim((string) ($this->pipeline_stage ?: ($this->stage ?: ''))));
+        if (in_array($stage, ['activation', 'closed won', 'closed lost'], true)) {
+            return true;
+        }
+
+        return $this->projects()->get()->contains(fn ($p) => ! $p->isShell());
     }
 
     /**

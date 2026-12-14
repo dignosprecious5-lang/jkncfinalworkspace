@@ -1268,41 +1268,34 @@
 
                     <div style="margin-top: 18px;">
                         <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
-                            <label class="label" style="margin:0;" data-tooltip="Select the existing account associated with this deal.">Account <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span></label>
+                            <label class="label" style="margin:0;" data-tooltip="Select the existing company associated with this deal.">Company <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span></label>
                             <span style="font-size:10px; font-weight:600; letter-spacing:.04em; color:#475569; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:4px 8px;">
                                 BUSINESS ACCOUNT
                             </span>
                         </div>
 
                         <select
-                            name="account_id"
-                            x-model="accountId"
-                            @change="loadAccount()"
+                            name="company_id"
+                            x-model="companyId"
+                            @change="loadCompanySelection()"
                             x-bind:disabled="customerType !== 'Business'"
                             x-bind:required="customerType === 'Business'"
-                            data-tooltip="Select the existing account associated with this deal."
+                            data-tooltip="Select the existing company associated with this deal."
                         >
-                            <option value="">Select Account</option>
+                            <option value="">Select Company</option>
 
-                            @foreach($accounts ?? collect() as $account)
-                                @php
-                                    $type = strtolower((string) ($account->account_type ?? ''));
-                                    $code = (string) ($account->account_code ?? '');
-                                    $isBusiness = ($type === 'business' || str_contains($type, 'business') || str_contains($type, 'company') || str_starts_with($code, 'ACC-BUS') || str_starts_with($code, 'BUS-') || !empty($account->company_id)) && $type !== 'individual' && !str_starts_with($code, 'ACC-IND');
-                                @endphp
-                                @if($isBusiness)
-                                    <option
-                                        value="{{ $account->id }}"
-                                        @selected(old('account_id', $deal->account_id ?? '') == $account->id)
-                                    >
-                                        {{ $account->account_code }} — {{ $account->account_name }}
-                                    </option>
-                                @endif
+                            @foreach($companies ?? collect() as $company)
+                                <option
+                                    value="{{ $company->id }}"
+                                    @selected(old('company_id', $deal->company_id ?? '') == $company->id)
+                                >
+                                    {{ $company->code ? $company->code . ' — ' : '' }}{{ $company->company_name }}
+                                </option>
                             @endforeach
                         </select>
                     </div>
 
-                    <input type="hidden" name="company_id" x-model="companyId">
+                    <input type="hidden" name="account_id" x-model="accountId" x-bind:disabled="customerType !== 'Business'">
 
                     <div style="margin-top:18px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;">
@@ -1332,7 +1325,7 @@
 
                             @if(isset($deal) && $deal->contact)
                                 <option value="{{ $deal->contact->id }}" @selected(old('contact_id', $deal->contact_id) == $deal->contact->id)>
-                                    {{ $deal->contact->contact_code }} — {{ $deal->contact->first_name }} {{ $deal->contact->last_name }}
+                                    {{ $deal->contact->contact_code ? $deal->contact->contact_code . ' — ' : '' }}{{ $deal->contact->first_name }} {{ $deal->contact->last_name }}
                                 </option>
                             @endif
 
@@ -1340,7 +1333,7 @@
                                 <option
                                     :value="contact.id"
                                     :selected="String(contact.id) === String(contactId)"
-                                    x-text="contact.contact_code + ' — ' + contact.first_name + ' ' + contact.last_name"
+                                    x-text="(contact.contact_code ? contact.contact_code + ' — ' : '') + [contact.first_name, contact.last_name].filter(Boolean).join(' ') + (contact.position ? ' (' + contact.position + ')' : '')"
                                 ></option>
                             </template>
                         </select>
@@ -1399,47 +1392,18 @@
                 <!-- INDIVIDUAL -->
                 <div x-show="customerType === 'Individual'" x-cloak>
 
-                    <div style="margin-top: 18px;">
-                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
-                            <label class="label" style="margin:0;" data-tooltip="Select the existing account associated with this deal.">Account <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span></label>
-                            <span style="font-size:10px; font-weight:600; letter-spacing:.04em; color:#475569; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:4px 8px;">
-                                INDIVIDUAL ACCOUNT
-                            </span>
-                        </div>
-
-                        <select
-                            name="account_id"
-                            x-model="accountId"
-                            @change="loadAccount()"
-                            x-bind:disabled="customerType !== 'Individual'"
-                            x-bind:required="customerType === 'Individual'"
-                            data-tooltip="Select the existing account associated with this deal."
-                        >
-                            <option value="">Select Account</option>
-
-                            @foreach($accounts ?? collect() as $account)
-                                @php
-                                    $type = strtolower((string) ($account->account_type ?? ''));
-                                    $code = (string) ($account->account_code ?? '');
-                                    $isIndividual = ($type === 'individual' || str_contains($type, 'individual') || str_starts_with($code, 'ACC-IND') || str_starts_with($code, 'IND-')) && $type !== 'business' && !str_starts_with($code, 'ACC-BUS');
-                                @endphp
-                                @if($isIndividual)
-                                    <option
-                                        value="{{ $account->id }}"
-                                        @selected(old('account_id', $deal->account_id ?? '') == $account->id)
-                                    >
-                                        {{ $account->account_code }} — {{ $account->account_name }}
-                                    </option>
-                                @endif
-                            @endforeach
-                        </select>
-                    </div>
+                    <input type="hidden" name="account_id" x-model="accountId" x-bind:disabled="customerType !== 'Individual'">
 
                     <div style="margin-top:18px;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px;">
-                            <label class="label" style="margin:0;" data-tooltip="Select the individual contact who will be associated with this deal.">
-                                Individual Contact <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
-                            </label>
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <label class="label" style="margin:0;" data-tooltip="Select the individual contact who will be associated with this deal.">
+                                    Individual Contact <span style="color:#dc2626;">*</span> <span class="ordo-tooltip-icon" tabindex="0">i</span>
+                                </label>
+                                <span style="font-size:10px; font-weight:600; letter-spacing:.04em; color:#475569; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:999px; padding:4px 8px;">
+                                    INDIVIDUAL CONTACT
+                                </span>
+                            </div>
 
                             <button
                                 type="button"
@@ -1454,7 +1418,7 @@
                         <select
                             name="contact_id"
                             x-model="contactId"
-                            @change="loadContact(true)"
+                            @change="loadIndividualContactSelection()"
                             x-bind:disabled="customerType !== 'Individual'"
                             x-bind:required="customerType === 'Individual'"
                             data-tooltip="Select the individual contact who will be associated with this deal."
@@ -1463,7 +1427,7 @@
 
                             @if(isset($deal) && $deal->contact)
                                 <option value="{{ $deal->contact->id }}" @selected(old('contact_id', $deal->contact_id) == $deal->contact->id)>
-                                    {{ $deal->contact->contact_code }} — {{ $deal->contact->first_name }} {{ $deal->contact->last_name }}
+                                    {{ $deal->contact->contact_code ? $deal->contact->contact_code . ' — ' : '' }}{{ $deal->contact->first_name }} {{ $deal->contact->last_name }}
                                 </option>
                             @endif
 
@@ -1471,7 +1435,7 @@
                                 <option
                                     :value="contact.id"
                                     :selected="String(contact.id) === String(contactId)"
-                                    x-text="contact.contact_code + ' — ' + contact.first_name + ' ' + contact.last_name"
+                                    x-text="(contact.contact_code ? contact.contact_code + ' — ' : '') + [contact.first_name, contact.last_name].filter(Boolean).join(' ')"
                                 ></option>
                             </template>
                         </select>
@@ -1984,16 +1948,38 @@
 
 
             <!-- CLIENT REQUIREMENTS -->
+            @php
+                $reqMap = $requirementsState['map'] ?? [];
+                $reqCustom = $requirementsState['custom'] ?? [];
+                if (is_array(old('client_requirements_custom'))) {
+                    $reqCustom = collect(old('client_requirements_custom'))
+                        ->filter(fn ($v) => is_string($v) && trim($v) !== '')
+                        ->map(function ($raw) {
+                            $raw = trim((string) $raw);
+                            if (preg_match('/^(.*?)\s*:\s*(provided|pending)\s*$/i', $raw, $m)) {
+                                return ['label' => trim($m[1]), 'status' => strtolower($m[2]), 'raw' => trim($m[1]) . ': ' . strtolower($m[2])];
+                            }
+                            return ['label' => $raw, 'status' => 'pending', 'raw' => $raw . ': pending'];
+                        })->values()->all();
+                }
+                $standardRequirements = [
+                    'client_contact_form' => 'Client Contact Form',
+                    'deal_form' => 'Deal Form',
+                    'business_information_form' => 'Business Information Form',
+                    'client_information_form' => 'Client Information Form',
+                    'service_task_activation_routing_tracker' => 'Service Task Activation & Routing Tracker (Start)',
+                    'others' => 'Others',
+                ];
+            @endphp
             <section class="section deal-section client-requirements bg-white rounded-xl border border-gray-200 p-6 space-y-4 shadow-sm mb-6">
 
                 <div class="section-title">
                     Client Requirements
                 </div>
 
-
                 <div class="table-wrap">
 
-                    <table>
+                    <table id="clientRequirementsTable">
 
                         <thead>
 
@@ -2015,62 +2001,85 @@
 
                         </thead>
 
-
                         <tbody>
 
-                            @foreach([
-                                'Client Contact Form',
-                                'Deal Form',
-                                'Business Information Form',
-                                'Client Information Form',
-                                'Service Task Activation & Routing Tracker (Start)',
-                                'Others'
-                            ] as $requirement)
-
-                                <tr>
-
+                            @foreach($standardRequirements as $reqKey => $reqLabel)
+                                @php
+                                    $reqStatus = strtolower((string) old("requirements_status.$reqKey", $reqMap[$reqKey] ?? ''));
+                                    $rowBg = $reqStatus === 'provided' ? 'background-color: #ecfdf5;' : ($reqStatus === 'pending' ? 'background-color: #fefce8;' : '');
+                                @endphp
+                                <tr data-client-req-row style="{{ $rowBg }}">
                                     <td>
-                                        {{ $requirement }}
+                                        {{ $reqLabel }}
                                     </td>
-
-
                                     <td class="center">
-
                                         <input
                                             type="radio"
-                                            name="requirements[{{ $loop->index }}]"
+                                            name="requirements_status[{{ $reqKey }}]"
                                             value="provided"
-                                            {{ old(
-                                                'requirements.' . $loop->index,
-                                                $deal->requirements[$loop->index] ?? ''
-                                            ) == 'provided' ? 'checked' : '' }}
+                                            data-client-req-radio
+                                            @checked($reqStatus === 'provided')
                                         >
-
                                     </td>
-
-
                                     <td class="center">
-
                                         <input
                                             type="radio"
-                                            name="requirements[{{ $loop->index }}]"
+                                            name="requirements_status[{{ $reqKey }}]"
                                             value="pending"
-                                            {{ old(
-                                                'requirements.' . $loop->index,
-                                                $deal->requirements[$loop->index] ?? ''
-                                            ) == 'pending' ? 'checked' : '' }}
+                                            data-client-req-radio
+                                            @checked($reqStatus === 'pending')
                                         >
-
                                     </td>
-
                                 </tr>
+                            @endforeach
 
+                            @foreach($reqCustom as $customIdx => $customRow)
+                                @php
+                                    $cStatus = strtolower((string) ($customRow['status'] ?? 'pending'));
+                                    $cBg = $cStatus === 'provided' ? 'background-color: #ecfdf5;' : 'background-color: #fefce8;';
+                                @endphp
+                                <tr data-client-req-row data-client-custom-row style="{{ $cBg }}">
+                                    <td>
+                                        <span>Other: {{ $customRow['label'] }}</span>
+                                        <input type="hidden" name="client_requirements_custom[]" value="{{ $customRow['label'] }}: {{ $cStatus }}" data-client-custom-hidden data-custom-label="{{ $customRow['label'] }}">
+                                        <button type="button" data-client-custom-remove title="Remove" style="margin-left: 8px; border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 14px; line-height: 1;">&times;</button>
+                                    </td>
+                                    <td class="center">
+                                        <input
+                                            type="radio"
+                                            name="client_requirements_custom_status_{{ $customIdx }}"
+                                            value="provided"
+                                            data-client-req-radio
+                                            data-client-custom-radio="provided"
+                                            @checked($cStatus === 'provided')
+                                        >
+                                    </td>
+                                    <td class="center">
+                                        <input
+                                            type="radio"
+                                            name="client_requirements_custom_status_{{ $customIdx }}"
+                                            value="pending"
+                                            data-client-req-radio
+                                            data-client-custom-radio="pending"
+                                            @checked($cStatus === 'pending')
+                                        >
+                                    </td>
+                                </tr>
                             @endforeach
 
                         </tbody>
 
                     </table>
 
+                </div>
+
+                <div id="client_requirements_container" style="margin-top: 12px;">
+                    <input
+                        id="client_requirements_input"
+                        type="text"
+                        placeholder="Enter custom requirement and press Enter"
+                        style="width: 100%; height: 40px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 12px; font-size: 13.5px; color: #0f172a; background: #ffffff; outline: none;"
+                    >
                 </div>
 
             </section>
@@ -4083,24 +4092,71 @@
                         );
                     }
 
-                    return this.contacts.filter(contact =>
-                        contact.contact_type === 'Individual' || !contact.company_id || String(contact.id) === String(this.contactId)
+                    const individuals = this.contacts.filter(contact =>
+                        String(contact.contact_type || '').toLowerCase() !== 'business' ||
+                        !contact.company_id ||
+                        String(contact.id) === String(this.contactId)
                     );
+                    return individuals.length > 0 ? individuals : this.contacts;
                 }
 
-                if (!this.companyId) {
-                    return this.contacts.filter(contact =>
-                        contact.contact_type === 'Business' || contact.company_id || String(contact.id) === String(this.contactId)
-                    );
-                }
-
-                return this.contacts.filter(contact => {
-                    if (String(contact.id) === String(this.contactId)) return true;
-                    if (contact.company_ids && Array.isArray(contact.company_ids)) {
-                        return contact.company_ids.map(String).includes(String(this.companyId));
+                if (this.companyId) {
+                    const linked = this.contacts.filter(contact => {
+                        if (String(contact.id) === String(this.contactId)) return true;
+                        if (contact.company_ids && Array.isArray(contact.company_ids)) {
+                            if (contact.company_ids.map(String).includes(String(this.companyId))) return true;
+                        }
+                        return String(contact.company_id) === String(this.companyId);
+                    });
+                    if (linked.length > 0) {
+                        return linked;
                     }
-                    return String(contact.company_id) === String(this.companyId);
+                }
+
+                return this.contacts.filter(contact =>
+                    String(contact.contact_type || '').toLowerCase() === 'business' ||
+                    contact.company_id ||
+                    (contact.company_ids && contact.company_ids.length > 0) ||
+                    String(contact.id) === String(this.contactId)
+                );
+            },
+
+            loadCompanySelection() {
+                const company = this.findCompany();
+                if (!company) {
+                    this.accountId = '';
+                    this.contactId = '';
+                    this.clearCompanyFields();
+                    this.clearContactFields();
+                    return;
+                }
+
+                const matchingAccount = this.accounts.find(a => String(a.company_id) === String(company.id));
+                this.accountId = matchingAccount ? String(matchingAccount.id) : '';
+                this.loadCompany(true);
+
+                const linkedContacts = this.contacts.filter(contact => {
+                    if (contact.company_ids && Array.isArray(contact.company_ids) && contact.company_ids.map(String).includes(String(company.id))) {
+                        return true;
+                    }
+                    return String(contact.company_id) === String(company.id);
                 });
+
+                const targetContactId = company.primary_contact_id || (linkedContacts.length ? linkedContacts[0].id : '');
+                if (targetContactId) {
+                    this.contactId = String(targetContactId);
+                    this.loadContact(true);
+                } else {
+                    this.contactId = '';
+                    this.clearContactFields();
+                }
+            },
+
+            loadIndividualContactSelection() {
+                this.companyId = '';
+                const matchingAccount = this.accounts.find(a => String(a.individual_contact_id) === String(this.contactId));
+                this.accountId = matchingAccount ? String(matchingAccount.id) : '';
+                this.loadContact(true);
             },
 
             selectedContactName() {
@@ -4533,6 +4589,102 @@
 
         container.appendChild(wrapper);
     }
+
+    (function initDealClientRequirements() {
+        const tableBody = document.querySelector('#clientRequirementsTable tbody');
+        const input = document.getElementById('client_requirements_input');
+        if (!tableBody) return;
+
+        const syncRowColor = (row) => {
+            const checked = row.querySelector('input[type="radio"]:checked');
+            if (!checked) {
+                row.style.backgroundColor = '';
+                return;
+            }
+            if (checked.value === 'provided') {
+                row.style.backgroundColor = '#ecfdf5';
+            } else {
+                row.style.backgroundColor = '#fefce8';
+            }
+            const hidden = row.querySelector('[data-client-custom-hidden]');
+            if (hidden) {
+                const label = hidden.getAttribute('data-custom-label') || '';
+                hidden.value = `${label}: ${checked.value}`;
+            }
+        };
+
+        const bindRow = (row) => {
+            row.querySelectorAll('input[type="radio"]').forEach((radio) => {
+                radio.addEventListener('change', () => syncRowColor(row));
+            });
+            const removeBtn = row.querySelector('[data-client-custom-remove]');
+            if (removeBtn) {
+                removeBtn.addEventListener('click', () => row.remove());
+            }
+            syncRowColor(row);
+        };
+
+        tableBody.querySelectorAll('tr[data-client-req-row]').forEach(bindRow);
+
+        if (input) {
+            input.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                const label = input.value.trim();
+                if (!label) return;
+
+                const uid = `client_requirements_custom_status_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                const row = document.createElement('tr');
+                row.setAttribute('data-client-req-row', '');
+                row.setAttribute('data-client-custom-row', '');
+
+                const tdLabel = document.createElement('td');
+                const span = document.createElement('span');
+                span.textContent = `Other: ${label}`;
+                tdLabel.appendChild(span);
+
+                const hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'client_requirements_custom[]';
+                hidden.value = `${label}: pending`;
+                hidden.setAttribute('data-client-custom-hidden', '');
+                hidden.setAttribute('data-custom-label', label);
+                tdLabel.appendChild(hidden);
+
+                const removeBtn = document.createElement('button');
+                removeBtn.type = 'button';
+                removeBtn.title = 'Remove';
+                removeBtn.setAttribute('data-client-custom-remove', '');
+                removeBtn.style.cssText = 'margin-left: 8px; border: 0; background: transparent; color: #64748b; cursor: pointer; font-size: 14px; line-height: 1;';
+                removeBtn.textContent = '×';
+                tdLabel.appendChild(removeBtn);
+
+                const tdProvided = document.createElement('td');
+                tdProvided.className = 'center';
+                const rProvided = document.createElement('input');
+                rProvided.type = 'radio';
+                rProvided.name = uid;
+                rProvided.value = 'provided';
+                tdProvided.appendChild(rProvided);
+
+                const tdPending = document.createElement('td');
+                tdPending.className = 'center';
+                const rPending = document.createElement('input');
+                rPending.type = 'radio';
+                rPending.name = uid;
+                rPending.value = 'pending';
+                rPending.checked = true;
+                tdPending.appendChild(rPending);
+
+                row.appendChild(tdLabel);
+                row.appendChild(tdProvided);
+                row.appendChild(tdPending);
+                tableBody.appendChild(row);
+                bindRow(row);
+                input.value = '';
+            });
+        }
+    })();
 
 </script>
 

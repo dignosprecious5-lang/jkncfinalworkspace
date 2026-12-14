@@ -13,8 +13,12 @@ class DealProposalDecisions
 {
     public const LABELS = ['pending_client_review' => 'Pending Client Review', 'partially_approved' => 'Partially Approved', 'approved' => 'Approved', 'rejected' => 'Rejected'];
 
-    public function summary(DealProposal $proposal, ?\App\Models\DealProposalVersion $version = null): array
+    public function summary(DealProposal|\App\Models\DealProposalVersion $proposal, ?\App\Models\DealProposalVersion $version = null): array
     {
+        if ($proposal instanceof \App\Models\DealProposalVersion) {
+            $version ??= $proposal;
+            $proposal = $proposal->proposal;
+        }
         $version ??= $proposal->versions()->latest('version_number')->first();
         $responseQuery = $proposal->itemResponses()->orderByDesc('responded_at')->orderByDesc('id');
         if ($version && Schema::hasColumn('deal_proposal_item_responses', 'deal_proposal_version_id')) {

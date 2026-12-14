@@ -80,8 +80,8 @@
     </div>
     <div class="grid grid-cols-12 border-b border-gray-700">
         <div class="col-span-6 border-r border-gray-700 p-2"><div class="text-[10px]">Address</div><div class="mt-1 min-h-6">{{ $text('address') }}</div></div>
-        <div class="col-span-3 border-r border-gray-700 p-2"><div class="text-[10px]">Company</div><div class="mt-1 min-h-6">{{ $text('company_name') }}</div></div>
-        <div class="col-span-3 p-2"><div class="text-[10px]">Company Address</div><div class="mt-1 min-h-6">{{ $text('company_address') }}</div></div>
+        <div class="col-span-3 border-r border-gray-700 p-2 overflow-hidden break-words"><div class="text-[10px]">Company</div><div class="mt-1 min-h-6">{{ $text('company_name') }}</div></div>
+        <div class="col-span-3 p-2 overflow-hidden break-words"><div class="text-[10px]">Company Address</div><div class="mt-1 min-h-6">{{ $text('company_address') }}</div></div>
     </div>
 
     <div class="border-b border-gray-700 bg-blue-900 px-3 py-1 text-center text-[12px] font-semibold text-white">Service Identification</div>
@@ -118,6 +118,19 @@
             <div class="col-span-3 border-r border-gray-700 p-2 text-center">{{ $status === 'provided' ? 'Yes' : '-' }}</div>
             <div class="col-span-3 p-2 text-center">{{ $status === 'pending' ? 'Yes' : '-' }}</div>
         </div>
+    @endforeach
+    @foreach (($data['client_requirements_custom'] ?? []) as $customReq)
+        @php
+            $customStatus = strtolower((string) ($customReq['status'] ?? 'pending'));
+            $customLabel = (string) ($customReq['label'] ?? '');
+        @endphp
+        @if ($customLabel !== '')
+            <div class="grid grid-cols-12 border-b border-gray-700 text-[10px]">
+                <div class="col-span-6 border-r border-gray-700 p-2">Other: {{ $customLabel }}</div>
+                <div class="col-span-3 border-r border-gray-700 p-2 text-center">{{ $customStatus === 'provided' ? 'Yes' : '-' }}</div>
+                <div class="col-span-3 p-2 text-center">{{ $customStatus === 'pending' ? 'Yes' : '-' }}</div>
+            </div>
+        @endif
     @endforeach
 
     <div class="border-b border-gray-700 bg-blue-900 px-3 py-1 text-center text-[12px] font-semibold text-white">Fees & Payment</div>
