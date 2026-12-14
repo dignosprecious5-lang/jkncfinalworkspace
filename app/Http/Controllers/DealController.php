@@ -758,7 +758,7 @@ class DealController extends Controller
         $deal->mobile_number = $deal->mobile;
         $deal->address = $request->input('address', $contact?->contact_address ?: ($contact?->company_address ?: $contact?->address));
         $deal->position = $request->input('position', $contact?->position ?: ($contact?->job_title ?? null));
-        $deal->qualification_result = null;
+        $deal->qualification_result = 'pending';
 
         if ($company) {
             $deal->company = $company->company_name;
@@ -858,7 +858,7 @@ class DealController extends Controller
             $deal->dealContacts()->create([
                 'contact_type' => 'Primary',
                 'salutation' => $deal->salutation,
-                'first_name' => $deal->first_name ?: $account->account_name,
+                'first_name' => $deal->first_name ?: ($account?->account_name ?: ($company?->company_name ?: '')),
                 'middle_name' => $deal->middle_initial,
                 'last_name' => $deal->last_name ?: '',
                 'name_extension' => $deal->name_extension,
@@ -871,13 +871,15 @@ class DealController extends Controller
         }
 
         // Audit Trail History
+        $historyClientLabel = $account?->account_name ?: $clientLabel;
+        $historyClientCode = $account?->account_code ?: ($deal->deal_code ?: 'N/A');
         app(DealHistoryService::class)->logActivity(
             $deal,
             DealHistory::TYPE_DEAL_CREATED,
-            "Inquiry created for client \"{$account->account_name}\" ({$account->account_code}). Service: {$serviceName}.",
+            "Inquiry created for client \"{$historyClientLabel}\" ({$historyClientCode}). Service: {$serviceName}.",
             [
-                'account_id' => $account->id,
-                'client_code' => $account->account_code,
+                'account_id' => $account?->id,
+                'client_code' => $historyClientCode,
                 'service' => $serviceName,
                 'amount' => $totalVal,
                 'pipeline_stage' => 'Inquiry',
