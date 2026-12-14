@@ -5631,12 +5631,12 @@ public function saveScope(Request $request, $id)
             'client_requirements' => $clientRequirements,
             'client_requirements_custom' => $reqCustom,
             'requirements_status_map' => [
-                'client_contact_form' => $reqMap['client_contact_form'] ?? 'pending',
-                'deal_form' => $reqMap['deal_form'] ?? 'provided',
-                'business_information_form' => $reqMap['business_information_form'] ?? 'pending',
-                'client_information_form' => $reqMap['client_information_form'] ?? 'pending',
-                'service_task_activation_routing_tracker' => $reqMap['service_task_activation_routing_tracker'] ?? 'pending',
-                'others' => $reqMap['others'] ?? 'pending',
+                'client_contact_form' => $reqMap['client_contact_form'] ?? '',
+                'deal_form' => $reqMap['deal_form'] ?? '',
+                'business_information_form' => $reqMap['business_information_form'] ?? '',
+                'client_information_form' => $reqMap['client_information_form'] ?? '',
+                'service_task_activation_routing_tracker' => $reqMap['service_task_activation_routing_tracker'] ?? '',
+                'others' => $reqMap['others'] ?? '',
             ],
             // Timeline & Assessment
             'planned_start_date' => $plannedStart,
